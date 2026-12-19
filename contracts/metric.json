@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "type", "acceptedAt", "sample"],
+  "properties": {
+    "eventId": {"type": "string", "format": "uuid"},
+    "type": {"const": "metric.accepted.v1"},
+    "acceptedAt": {"type": "string", "format": "date-time", "pattern": "Z$"},
+    "sample": {"$ref": "sample.json"}
+  }
+}

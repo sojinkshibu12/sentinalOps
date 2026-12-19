@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.log
+__pycache__/
+.venv/
+.idea/
+.vscode/
+.DS_Store

@@ -1,0 +1,12 @@
+{
+  "eventId": "e396ed77-7dec-422c-8383-86b6ca80ef42",
+  "type": "metric.accepted.v1",
+  "acceptedAt": "2026-12-19T10:02:01Z",
+  "sample": {
+    "sampleId": "e396ed77-7dec-422c-8383-86b6ca80ef42",
+    "resourceId": "checkout-01",
+    "observedAt": "2026-12-19T10:02:00Z",
+    "metric": "cpu_percent",
+    "value": 96
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "type", "detectedAt", "resourceId", "ruleId", "revision", "threshold", "severity", "samples"],
+  "properties": {
+    "eventId": {"type": "string", "format": "uuid"},
+    "type": {"const": "anomaly.detected.v1"},
+    "detectedAt": {"type": "string", "format": "date-time", "pattern": "Z$"},
+    "resourceId": {"$ref": "sample.json#/properties/resourceId"},
+    "ruleId": {"const": "cpu-high"},
+    "revision": {"const": 1},
+    "threshold": {"const": 90},
+    "severity": {"const": "HIGH"},
+    "samples": {
+      "type": "array", "minItems": 3, "maxItems": 3, "uniqueItems": true,
+      "items": {"$ref": "sample.json", "properties": {"value": {"minimum": 90}}}
+    }
+  }
+}

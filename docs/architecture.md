@@ -1,0 +1,115 @@
+# Architecture
+
+## High-level design
+
+```mermaid
+flowchart LR
+    A[Metrics agent] -->|POST /v1/samples| I[Ingestion API]
+    I --> S[(Telemetry schema)]
+    S --> R[Ingestion relay]
+    R --> M{{Kafka metrics.v1}}
+    M --> D[Detection worker]
+    D --> W[(Detection schema)]
+    W --> P[Detection relay]
+    P --> F{{Kafka findings.v1}}
+    F --> C[Incident worker and API]
+    U[Responder] -->|HTTPS| C
+    C --> B[(Incident schema)]
+    G[Reviewed runbooks] --> C
+```
+
+Each relay runs inside its owning service. The three schemas share a PostgreSQL instance. No cross-service SQL joins or foreign keys. A single repository and local Compose deployment are the proposed starting point.
+
+| Bounded context | Owns | Boundary |
+|---|---|---|
+| Telemetry ingestion | Sample validation, deduplication, durable receipts and publication | Knows nothing about alert thresholds. |
+| Detection | Rolling windows, rule revisions and finding publication | Produces evidence independently of operator workflow. |
+| Incident response | Correlation, incident state, runbook snapshots and audit trail | Never queries live telemetry to reconstruct old evidence. |
+
+## Database ER diagram
+
+```mermaid
+erDiagram
+    SAMPLE ||--o| INGEST_OUTBOX : queues
+    DETECTOR_STATE ||--o{ FINDING_OUTBOX : emits
+    INCIDENT ||--|{ EVIDENCE : contains
+    INCIDENT ||--|{ AUDIT_ENTRY : records
+    SAMPLE {
+        uuid sample_id PK
+        string resource_id
+        string metric
+        decimal value
+        timestamp observed_at
+        timestamp accepted_at
+    }
+    INGEST_OUTBOX {
+        uuid event_id PK
+        uuid sample_id FK,UK
+        json payload
+        timestamp published_at
+    }
+    DETECTOR_STATE {
+        string stream_key PK
+        timestamp last_observed_at
+        json window
+        boolean firing
+    }
+    FINDING_OUTBOX {
+        uuid event_id PK
+        string stream_key FK
+        json payload
+        timestamp published_at
+    }
+    INCIDENT {
+        uuid incident_id PK
+        string resource_id
+        string rule_id
+        string status
+        int version
+        timestamp opened_at
+        timestamp resolved_at
+        json guidance
+    }
+    EVIDENCE {
+        uuid finding_id PK
+        uuid incident_id FK
+        json finding
+    }
+    AUDIT_ENTRY {
+        uuid incident_id PK,FK
+        int version PK
+        string actor
+        string action
+        string note
+        timestamp recorded_at
+    }
+```
+
+Use UTC timestamps with time zone. Index samples by acceptance time for expiry, pending outbox rows by insertion sequence and incidents by descending opening time and ID. Add a unique partial index on `(resource_id, rule_id) WHERE status <> 'RESOLVED'`. The audit key orders every change within an incident. Grant the API insert and select access only on audit entries. A separate retention job removes expired records. Keep pending outbox rows and their source records until delivered.
+
+## Processing rules
+
+1. Ingestion compares normalized payloads on sample ID collisions within the 24-hour retention period. Insert the sample and outbox row atomically. Return 202 after commit. Reject timestamps older than 24 hours or over 60 seconds ahead of server time for new IDs.
+2. Detection locks state per resource and metric. Ignore timestamps at or below the watermark and count them. For a new timestamp, advance the watermark. A gap outside 45–75 seconds resets the streak before evaluating the current reading. A value below 90 clears the window and firing flag. Otherwise retain the latest three qualifying samples. On first reaching three, set firing and enqueue a finding in the same transaction. Stay silent until the streak resets. Resolution alone does not reset the detector.
+3. The incident consumer ignores previously stored finding IDs. Serialize writes per resource and rule, then create an OPEN incident or append to the active one. Store evidence, increment version and append an audit row in one transaction. On duplicate evidence roll back the entire change. The first version is 1. Correlation uses processing order, so a delayed finding can open a new incident after resolution. Show observation and opening times separately.
+4. Responders supply the displayed version. Lock the incident, compare versions, enforce the state machine and write the next audit entry atomically. A conflict requires reloading the report. Readers have no write access.
+
+```mermaid
+stateDiagram-v2
+    [*] --> OPEN : first finding
+    OPEN --> ACKNOWLEDGED : acknowledge
+    ACKNOWLEDGED --> RESOLVED : resolve with note
+    RESOLVED --> [*]
+```
+
+## Example report
+
+**checkout-01 · HIGH · OPEN** — CPU reached 92%, 94% and 96% at 10:00, 10:01 and 10:02 UTC on 19 December 2026. All three readings met the 90% threshold for `cpu-high` revision 1. The cause is unknown.
+
+Snapshot `cpu-investigation` revision 1 when opening the incident.
+
+1. Compare CPU with traffic and request latency over the same interval.
+2. Inspect per-process utilization and recent deployments using read-only dashboards.
+3. If latency is rising or the cause remains unclear, escalate to the service owner with the observation window and sample IDs.
+
+Before resolving, check current CPU and latency and record the outcome. The operator owns this judgment. The API requires a note and does not verify recovery automatically.

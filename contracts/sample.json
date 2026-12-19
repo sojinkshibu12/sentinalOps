@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["sampleId", "resourceId", "observedAt", "metric", "value"],
+  "properties": {
+    "sampleId": {"type": "string", "format": "uuid"},
+    "resourceId": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$"},
+    "observedAt": {"type": "string", "format": "date-time", "pattern": "Z$"},
+    "metric": {"const": "cpu_percent"},
+    "value": {"type": "number", "minimum": 0, "maximum": 100}
+  }
+}

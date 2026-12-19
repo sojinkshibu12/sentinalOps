@@ -1,0 +1,33 @@
+{
+  "eventId": "b0e61883-6c6b-4329-ac19-152a05585c38",
+  "type": "anomaly.detected.v1",
+  "detectedAt": "2026-12-19T10:02:02Z",
+  "resourceId": "checkout-01",
+  "ruleId": "cpu-high",
+  "revision": 1,
+  "threshold": 90,
+  "severity": "HIGH",
+  "samples": [
+    {
+      "sampleId": "e396ed77-7dec-422c-8383-86b6ca80ef40",
+      "resourceId": "checkout-01",
+      "observedAt": "2026-12-19T10:00:00Z",
+      "metric": "cpu_percent",
+      "value": 92
+    },
+    {
+      "sampleId": "e396ed77-7dec-422c-8383-86b6ca80ef41",
+      "resourceId": "checkout-01",
+      "observedAt": "2026-12-19T10:01:00Z",
+      "metric": "cpu_percent",
+      "value": 94
+    },
+    {
+      "sampleId": "e396ed77-7dec-422c-8383-86b6ca80ef42",
+      "resourceId": "checkout-01",
+      "observedAt": "2026-12-19T10:02:00Z",
+      "metric": "cpu_percent",
+      "value": 96
+    }
+  ]
+}
