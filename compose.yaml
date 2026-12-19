@@ -1,0 +1,155 @@
+name: sentinelops
+
+x-service: &service
+  restart: unless-stopped
+  cpus: 0.5
+  mem_limit: 256m
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+
+x-health: &health
+  interval: 15s
+  timeout: 5s
+  retries: 5
+  start_period: 30s
+
+services:
+  postgres:
+    <<: *service
+    image: postgres:17-alpine
+    mem_limit: 512m
+    environment:
+      POSTGRES_DB: sentinelops
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres
+    secrets: [postgres, monitor]
+    ports: ["127.0.0.1:${POSTGRES_PORT:-15432}:5432"]
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infrastructure/docker/postgres/init.sh:/docker-entrypoint-initdb.d/01-init.sh:ro
+    healthcheck:
+      <<: *health
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "sentinelops"]
+
+  kafka:
+    <<: *service
+    image: apache/kafka:4.1.1
+    cpus: 1.5
+    mem_limit: 1536m
+    ports: ["127.0.0.1:${KAFKA_PORT:-9092}:9092"]
+    environment:
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENERS: INTERNAL://:29092,HOST://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,HOST://127.0.0.1:${KAFKA_PORT:-9092}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,HOST:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_LOG_RETENTION_HOURS: 24
+      KAFKA_LOG_SEGMENT_MS: 3600000
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      <<: *health
+      interval: 30s
+      timeout: 15s
+      test: ["CMD", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "kafka:29092", "--list"]
+
+  kafka-init:
+    image: apache/kafka:4.1.1
+    depends_on:
+      kafka: {condition: service_healthy}
+    mem_limit: 512m
+    cpus: 1
+    environment:
+      KAFKA_HEAP_OPTS: -Xms32m -Xmx128m
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        for topic in metrics.v1 findings.v1 metrics.v1.dlq findings.v1.dlq; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 \
+            --create --if-not-exists --topic "$$topic" --partitions 3 --replication-factor 1
+        done
+
+  postgres-exporter:
+    <<: *service
+    image: prometheuscommunity/postgres-exporter:v0.18.1
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      DATA_SOURCE_URI: postgres:5432/sentinelops?sslmode=disable
+      DATA_SOURCE_USER: metrics_reader
+      DATA_SOURCE_PASS_FILE: /run/secrets/monitor
+    secrets: [monitor]
+    healthcheck:
+      <<: *health
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9187/metrics | grep -q '^pg_up 1'"]
+
+  kafka-exporter:
+    <<: *service
+    image: danielqsj/kafka-exporter:v1.9.0
+    depends_on:
+      kafka-init: {condition: service_completed_successfully}
+    command: ["--kafka.server=kafka:29092"]
+    healthcheck:
+      <<: *health
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9308/metrics | grep -q '^kafka_brokers 1'"]
+
+  prometheus:
+    <<: *service
+    image: prom/prometheus:v3.5.1
+    mem_limit: 512m
+    ports: ["127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --storage.tsdb.retention.size=1GB
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/-/ready"]
+
+  grafana:
+    <<: *service
+    image: grafana/grafana:12.3.1
+    mem_limit: 512m
+    ports: ["127.0.0.1:${GRAFANA_PORT:-3000}:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    secrets: [grafana]
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana:/etc/grafana/provisioning:ro
+      - ./monitoring/overview.json:/etc/sentinelops/overview.json:ro
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+
+volumes:
+  postgres-data:
+  kafka-data:
+  prometheus-data:
+  grafana-data:
+
+secrets:
+  postgres:
+    file: ./.secrets/postgres
+  monitor:
+    file: ./.secrets/monitor
+  grafana:
+    file: ./.secrets/grafana

@@ -6,7 +6,18 @@ An incident intelligence platform for infrastructure metrics. An operator should
 - What evidence caused the detector to alert?
 - Which safe check should I perform next?
 
-**Phase 1 · Day 1** — Proposed design and interface contracts. No running services yet.
+**Phase 1 · Day 3** — [Development setup](docs/development.md) and [local infrastructure](docs/infrastructure.md). Application services are still in design.
+
+## Run the infrastructure
+
+With Docker Compose, OpenSSL and Python 3 installed, run from the repository root.
+
+```bash
+scripts/infra-up.sh
+python3 scripts/check-infra.py
+```
+
+Open the [Grafana dashboard](http://127.0.0.1:3000/d/sentinel-infra) as `admin` with the password in `.secrets/grafana`. Check [Prometheus targets](http://127.0.0.1:9090/targets) for scrape health. Run `docker compose down` to stop while keeping data.
 
 ## Design walkthrough
 
@@ -28,4 +39,4 @@ With Python 3.11+ and uv installed, run the following from the repository root.
 uv run --with-requirements contracts/requirements.txt python contracts/check.py
 ```
 
-The check validates the OpenAPI document, Kafka examples and rejected inputs. The service-level acceptance tests remain implementation work. GitHub publication is deferred.
+The check validates the OpenAPI document, Kafka examples and rejected inputs. The service-level acceptance tests remain implementation work.
