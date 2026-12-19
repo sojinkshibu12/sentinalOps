@@ -15,6 +15,41 @@ x-health: &health
   start_period: 30s
 
 services:
+  keycloak:
+    <<: *service
+    image: quay.io/keycloak/keycloak:26.5.5
+    cpus: 2
+    mem_limit: 1024m
+    entrypoint: ["/bin/bash", "/opt/sentinelops/start.sh"]
+    ports: ["127.0.0.1:${KEYCLOAK_PORT:-8180}:8080"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: bootstrap
+      KC_HEALTH_ENABLED: "true"
+      KC_HOSTNAME: http://127.0.0.1:${KEYCLOAK_PORT:-8180}
+    volumes:
+      - keycloak-data:/opt/keycloak/data
+      - ./infrastructure/docker/keycloak:/opt/sentinelops:ro
+    secrets:
+      - keycloak-root
+      - sentinelops-admin
+      - sentinelops-engineer
+      - sentinelops-viewer
+      - sentinelops-lab-admin
+      - sentinelops-lab-engineer
+      - sentinelops-lab-viewer
+    healthcheck:
+      <<: *health
+      start_period: 90s
+      test:
+        - CMD
+        - /bin/bash
+        - -ec
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/9000
+          printf 'GET /health/ready HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3
+          read -r status <&3
+          [[ "$$status" == *" 200 "* ]]
+
   postgres:
     <<: *service
     image: postgres:17-alpine
@@ -141,6 +176,7 @@ services:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
 
 volumes:
+  keycloak-data:
   postgres-data:
   kafka-data:
   prometheus-data:
@@ -153,3 +189,17 @@ secrets:
     file: ./.secrets/monitor
   grafana:
     file: ./.secrets/grafana
+  keycloak-root:
+    file: ./.secrets/keycloak-root
+  sentinelops-admin:
+    file: ./.secrets/sentinelops-admin
+  sentinelops-engineer:
+    file: ./.secrets/sentinelops-engineer
+  sentinelops-viewer:
+    file: ./.secrets/sentinelops-viewer
+  sentinelops-lab-admin:
+    file: ./.secrets/sentinelops-lab-admin
+  sentinelops-lab-engineer:
+    file: ./.secrets/sentinelops-lab-engineer
+  sentinelops-lab-viewer:
+    file: ./.secrets/sentinelops-lab-viewer

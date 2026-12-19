@@ -29,6 +29,14 @@ def require(condition, message):
 
 
 def main():
+    identity = "http://" + compose("port", "keycloak", "8080")
+    for realm in ("sentinelops", "sentinelops-lab"):
+        issuer = f"{identity}/realms/{realm}"
+        metadata = get_json(issuer + "/.well-known/openid-configuration")
+        require(metadata["issuer"] == issuer, "Unexpected Keycloak issuer")
+        require(get_json(issuer + "/protocol/openid-connect/certs")["keys"], "Missing signing keys")
+    print("Keycloak realms and public keys OK")
+
     schemas = compose(
         "exec", "-T", "postgres", "psql", "-U", "postgres", "-d", "sentinelops",
         "-Atc", "SELECT schema_name FROM information_schema.schemata"

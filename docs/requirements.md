@@ -1,6 +1,6 @@
 # Requirements
 
-One team monitors a single environment. An agent sends normalized metrics. Responders investigate incidents and readers can follow along. The first vertical slice covers CPU saturation. Logs, traces, paging, multi-tenancy, learned baselines and infrastructure changes are outside the first release.
+Each organization owns its monitored sources. Incident and source requests are scoped to the tenant in the authenticated token. An agent sends normalized metrics. Admins manage sources and users. Engineers investigate and resolve incidents. Viewers can read reports and dashboards. The first vertical slice covers CPU saturation. Logs, traces, paging, automated tenant provisioning, learned baselines and infrastructure changes are outside the first release.
 
 ## Functional acceptance criteria
 

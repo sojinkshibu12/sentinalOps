@@ -1,33 +1,66 @@
-# Incident service
+# Incident management API
 
-Java 21 and Spring Boot scaffold for the [incident lifecycle](../../docs/architecture.md#processing-rules). The example supports acknowledgement and resolution in process. It exposes only the Actuator health endpoint. The [operator API](../../contracts/openapi.yaml), JWT authorization, PostgreSQL persistence and Kafka consumption are future work.
+Java 21, Spring Boot, Spring JDBC and PostgreSQL. The [OpenAPI contract](../../contracts/openapi.yaml) describes the seven routes below. The separately planned metrics collector owns `/v1/samples`.
 
-## Run from the repository root
+## Run locally
+
+From the repository root, start the [Compose stack](../../docs/infrastructure.md) and launch the service in the foreground.
 
 ```bash
-source scripts/activate.sh
-cd services/incident-service
-mvn verify
-java -jar target/incident-service-0.0.1-SNAPSHOT.jar
+scripts/infra-up.sh
+scripts/run-incidents.sh
 ```
 
-Check `curl http://127.0.0.1:8080/actuator/health` from another terminal. No Compose services are required.
+The launcher provisions the local database login and runs Flyway migrations. The local callback creates tenants for two Keycloak realms. See the [login guide](../../docs/authentication.md) for accounts, browser sign-in and the security model.
 
-## Package responsibilities
+In another terminal, use the Admin login to register a source.
 
-Packages live under `src/main/java/io/sentinelops/incident`.
+```bash
+api=http://127.0.0.1:8080/api/v1
+token=$(scripts/incident-token.py)
+auth="Authorization: Bearer $token"
+curl -i -H "$auth" -H 'Content-Type: application/json' \
+  -d '{"name":"Checkout","resourceId":"checkout-01"}' "$api/sources"
+curl -sS -H "$auth" "$api/sources?limit=10"
+```
 
-| Package | Responsibility |
-|---|---|
-| domain | Immutable incident history and legal state transitions |
-| application | Coordinate a version-checked transition using an injected repository and clock |
-| repository | Define the storage interface used by the application |
-| infrastructure | Implement atomic saves in memory for local development |
-| controller | Adapt a request and a trusted principal to the use case |
-| dto | Define input fields separately from the domain |
-| exception | Represent state and version conflicts |
-| config | Construct and connect dependencies using Spring beans |
+## Routes
 
-Follow `IncidentLifecycleTest` for a complete example without Spring. Each history entry advances the version. The current model covers opening and status changes only. A future evidence consumer must also record evidence additions as versioned events.
+| Method and path under /api/v1 | Required role | Result |
+|---|---|---|
+| POST /sources | Admin | 201 with source ID, name, resource ID and creation time |
+| GET /sources | Admin | Sources ordered by creation time and UUID descending |
+| GET /dashboard | Engineer or Viewer | Counts by incident state for this tenant |
+| GET /incidents | Engineer or Viewer | Incidents ordered by opening time and UUID descending |
+| GET /incidents/{id} | Engineer or Viewer | Incident, explanation, evidence, guidance and audit history |
+| POST /incidents/{id}/ack | Engineer | OPEN becomes ACKNOWLEDGED |
+| POST /incidents/{id}/resolve | Engineer | ACKNOWLEDGED becomes RESOLVED with a required note |
 
-The in-memory repository starts empty and loses data on restart. A PostgreSQL adapter must preserve the atomic version check and save audit history in the same transaction. Register the adapter in `IncidentConfiguration`. The use case depends only on the repository interface. `ArchitectureTest` checks the dependency boundaries during the build.
+Lists return `items` and an optional `nextCursor`. Pass it as `cursor` with the same filters. The default limit is 25 and the maximum is 100. Incident filters are `status` and `resourceId`.
+
+New sources have no incidents. Detection and Kafka ingestion are separate work. Run the integration tests below to exercise populated incidents without adding records to your local stack. When an incident exists, use the ID and current version from its response. This example assumes an open incident at version 1 with no intervening updates.
+
+```bash
+# Open the login link in a separate private browser session as engineer.
+token=$(scripts/incident-token.py)
+auth="Authorization: Bearer $token"
+id='<incidentId>'
+curl -sS -H "$auth" "$api/incidents/$id"
+curl -i -H "$auth" -H 'Content-Type: application/json' \
+  -d '{"expectedVersion":1}' "$api/incidents/$id/ack"
+curl -i -H "$auth" -H 'Content-Type: application/json' \
+  -d '{"expectedVersion":2,"note":"CPU and latency recovered"}' "$api/incidents/$id/resolve"
+```
+
+An invalid request returns 400. Missing or invalid authentication returns 401 and insufficient permissions returns 403. Missing and cross-tenant incidents both return 404. Duplicate source resource IDs, invalid transitions and stale writes return 409. Reload after a version conflict and review the latest evidence before retrying.
+
+## Database guarantees
+
+- A tenant can register a resource ID once. Composite foreign keys prevent cross-tenant references. Only one unresolved incident per tenant, source and rule is allowed.
+- Indexed keyset pagination uses the timestamp and UUID pair. Incident detail reads use a repeatable-read transaction so state, evidence and audit history share one snapshot.
+- The domain validates transitions. The SQL update matches tenant, ID and expected version, incrementing the version once. The transaction also appends an audit record and queues an outbox event. Source creation follows the same transaction pattern.
+- The outbox stores source and incident snapshots pending publication. The processed-event key is tenant, consumer and event ID. A future consumer should insert that key in the same transaction as its business changes. No Kafka relay or consumer runs in this module yet.
+
+## Tests
+
+Start Keycloak first with `scripts/infra-up.sh keycloak`. Run `scripts/test-incidents.sh` from the repository root using the original generated demo accounts. It starts disposable PostgreSQL on a random loopback port and runs Maven verification with a real HTTP server. The rollback test intentionally forces an outbox constraint violation. The container stops on script exit. Running `mvn verify` alone in this module runs the domain and architecture checks and skips the live database suite.

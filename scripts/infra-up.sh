@@ -5,7 +5,7 @@ umask 077
 if [[ ! -e .env ]]; then cp .env.example .env; fi
 mkdir -p .secrets
 chmod 700 .secrets
-for name in postgres monitor grafana; do
+for name in postgres monitor grafana keycloak-root sentinelops{,-lab}-{admin,engineer,viewer}; do
     file=".secrets/$name"
     if [[ ! -e $file ]]; then
         openssl rand -hex 24 > "$file"

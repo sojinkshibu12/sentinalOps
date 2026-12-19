@@ -46,9 +46,10 @@ def check():
     assert not breach.is_valid(dict(finding, samples=[dict(samples[0], value=89), *samples[1:]]))
     assert not validator(load("sample")).is_valid(dict(metric["sample"], value=101))
 
-    transition = validator(api["components"]["schemas"]["Transition"])
-    transition.validate({"status": "ACKNOWLEDGED", "expectedVersion": 1})
-    resolve = {"status": "RESOLVED", "expectedVersion": 2}
+    schemas = api["components"]["schemas"]
+    validator(schemas["Acknowledge"]).validate({"expectedVersion": 1})
+    transition = validator({"components": api["components"], **schemas["Resolve"]})
+    resolve = {"expectedVersion": 2}
     transition.validate(dict(resolve, note="CPU and latency recovered."))
     assert not transition.is_valid(resolve)
     assert not transition.is_valid(dict(resolve, note="  "))

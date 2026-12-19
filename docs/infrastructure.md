@@ -1,6 +1,6 @@
 # Day 3 · Local infrastructure
 
-Run `scripts/infra-up.sh` from a Bash shell with Docker Compose, OpenSSL and Docker daemon access. The first run downloads the images, copies [.env.example](../.env.example) to `.env` if missing and creates three random passwords in a private `.secrets/` directory. Later runs reuse those files. Keep them with the local data. Replacing the files alone does not rotate existing database or Grafana passwords.
+Run `scripts/infra-up.sh` from a Bash shell with Docker Compose, OpenSSL and Docker daemon access. The first run downloads the images, copies [.env.example](../.env.example) to `.env` if missing and creates random passwords in a private `.secrets/` directory. Later runs reuse those files. Keep them with the local data. Replacing the files alone does not rotate existing database or Grafana passwords.
 
 ## Network and discovery
 
@@ -9,6 +9,7 @@ Compose creates a bridge network for the project. Each service name resolves to 
 | Component | Host endpoint | Compose endpoint | Named volume |
 |---|---|---|---|
 | PostgreSQL | 127.0.0.1:15432 | postgres:5432 | postgres-data |
+| [Keycloak](authentication.md) | http://127.0.0.1:8180 | keycloak:8080 | keycloak-data |
 | Kafka | 127.0.0.1:9092 | kafka:29092 | kafka-data |
 | Prometheus | [Targets](http://127.0.0.1:9090/targets) | prometheus:9090 | prometheus-data |
 | Grafana | [Dashboard](http://127.0.0.1:3000/d/sentinel-infra) | grafana:3000 | grafana-data |
@@ -34,6 +35,6 @@ docker compose exec prometheus promtool check config /etc/prometheus/prometheus.
 
 ## Storage and recovery
 
-`docker compose stop` pauses operation by stopping containers. Run `scripts/infra-up.sh` to resume. `docker compose down` removes the containers and network and retains all four named volumes. Avoid `down -v` unless you intend to destroy the stored data. Volumes survive container replacement but do not protect against disk loss.
+`docker compose stop` pauses operation by stopping containers. Run `scripts/infra-up.sh` to resume. `docker compose down` removes the containers and network and retains all five named volumes. Avoid `down -v` unless you intend to destroy the stored data. Volumes survive container replacement but do not protect against disk loss.
 
 If startup fails, inspect `docker compose ps -a` and `docker compose logs --tail=60 SERVICE` with the affected service name. Check port conflicts and Docker memory first. PostgreSQL initialization runs only on an empty data directory. Apply schema changes to existing databases via migrations. After changing provisioned monitoring files, restart the affected service with `docker compose restart prometheus grafana` and rerun the check.

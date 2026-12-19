@@ -24,7 +24,7 @@ class ArchitectureTest {
 
         classes().that().resideInAPackage("..controller..")
                 .should().onlyDependOnClassesThat().resideInAnyPackage(
-                        "java..", "..controller..", "..application..", "..dto..", "..domain..", "org.springframework.web..")
+                        "java..", "..controller..", "..application..", "..dto..", "..domain..", "org.springframework.web..", "org.springframework.http..", "org.springframework.security..", "jakarta.validation..", "..exception..")
                 .check(production);
     }
 }

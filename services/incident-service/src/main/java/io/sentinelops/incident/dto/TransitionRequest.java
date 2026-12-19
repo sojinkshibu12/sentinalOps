@@ -1,11 +1,5 @@
 package io.sentinelops.incident.dto;
 
-public record TransitionRequest(Target status, int expectedVersion, String note) {
-    public enum Target { ACKNOWLEDGED, RESOLVED }
+import jakarta.validation.constraints.Positive;
 
-    public TransitionRequest {
-        if (status == null || expectedVersion < 1) {
-            throw new IllegalArgumentException("A target status and positive version are required");
-        }
-    }
-}
+public record TransitionRequest(@Positive int expectedVersion, String note) {}

@@ -6,7 +6,7 @@ An incident intelligence platform for infrastructure metrics. An operator should
 - What evidence caused the detector to alert?
 - Which safe check should I perform next?
 
-**Phase 1 · Day 3** — [Development setup](docs/development.md) and [local infrastructure](docs/infrastructure.md). The [incident service](services/incident-service/README.md) includes a Java 21 lifecycle scaffold.
+**Phase 1 · Day 6** — [Development setup](docs/development.md) and [local infrastructure](docs/infrastructure.md). The [incident service](services/incident-service/README.md) provides PostgreSQL-backed source and incident APIs. Start it with `scripts/run-incidents.sh` after starting Compose. Follow the [Keycloak login guide](docs/authentication.md) to obtain a token.
 
 ## Run the infrastructure
 
@@ -27,7 +27,7 @@ Open the [Grafana dashboard](http://127.0.0.1:3000/d/sentinel-infra) as `admin` 
 4. [Kafka contracts](docs/events.md) link to JSON Schemas and replayable examples.
 5. [Architecture decisions](docs/decisions.md) explain the trade-offs for a solo build.
 
-## First demo
+## Planned end-to-end demo
 
 Send CPU readings of 92, 94 and 96 percent for `checkout-01` at one-minute intervals. The third reading opens a high CPU incident. Inspect the readings, threshold and suggested checks. Replay the last sample and verify that the incident count stays at one. Acknowledge, investigate and record a resolution.
 
