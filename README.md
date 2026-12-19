@@ -6,7 +6,7 @@ An incident intelligence platform for infrastructure metrics. An operator should
 - What evidence caused the detector to alert?
 - Which safe check should I perform next?
 
-**Phase 1 · Day 3** — [Development setup](docs/development.md) and [local infrastructure](docs/infrastructure.md). Application services are still in design.
+**Phase 1 · Day 3** — [Development setup](docs/development.md) and [local infrastructure](docs/infrastructure.md). The [incident service](services/incident-service/README.md) includes a Java 21 lifecycle scaffold.
 
 ## Run the infrastructure
 
