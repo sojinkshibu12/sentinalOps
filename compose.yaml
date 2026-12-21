@@ -111,10 +111,34 @@ services:
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
-        for topic in metrics.v1 findings.v1 metrics.v1.dlq findings.v1.dlq; do
+        for topic in metrics.v1 findings.v1 metrics.v1.dlq findings.v1.dlq \
+                     telemetry.metrics.v1 telemetry.window.v1 ai.score.v1 incident.changed.v1 rca.result.v1 incident.dlq source.created.v1; do
           /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 \
             --create --if-not-exists --topic "$$topic" --partitions 3 --replication-factor 1
         done
+
+  metrics-collector:
+    <<: *service
+    build: ./services/metrics-collector
+    depends_on:
+      prometheus: {condition: service_healthy}
+      kafka-init: {condition: service_completed_successfully}
+    environment:
+      PROMETHEUS_URL: http://prometheus:9090
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      TENANT_ID: ${COLLECTOR_TENANT_ID:-00000000-0000-4000-8000-000000000001}
+      SOURCE_UUID: ${COLLECTOR_SOURCE_UUID:-}
+      SOURCE_ID: ${COLLECTOR_SOURCE_ID:-grafana}
+      PROMETHEUS_JOB: ${COLLECTOR_JOB:-grafana}
+      CPU_CORES: ${COLLECTOR_CPU_CORES:-0.5}
+      MEMORY_BYTES: ${COLLECTOR_MEMORY_BYTES:-536870912}
+      HTTP_DURATION_METRIC: ${COLLECTOR_HTTP_DURATION_METRIC:-grafana_http_request_duration_seconds}
+      HTTP_STATUS_LABEL: ${COLLECTOR_HTTP_STATUS_LABEL:-status_code}
+    volumes:
+      - collector-data:/data
+    healthcheck:
+      <<: *health
+      test: ["CMD", "python", "-c", "import os,time; assert time.time()-os.stat('/data/events.db').st_mtime < 75"]
 
   postgres-exporter:
     <<: *service
@@ -176,6 +200,7 @@ services:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
 
 volumes:
+  collector-data:
   keycloak-data:
   postgres-data:
   kafka-data:

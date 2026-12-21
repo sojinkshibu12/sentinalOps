@@ -1,6 +1,7 @@
 package io.sentinelops.incident.infrastructure;
 
 import io.sentinelops.incident.domain.*;
+import io.sentinelops.incident.infrastructure.kafka.OutboxWriter;
 import io.sentinelops.incident.exception.IncidentConflict;
 import io.sentinelops.incident.repository.IncidentRepository;
 import io.sentinelops.incident.repository.SourceRepository;
@@ -39,10 +40,12 @@ public class JdbcIncidentStore implements IncidentRepository, SourceRepository {
             rs.getObject("id", UUID.class), rs.getString("name"),
             rs.getString("resource_id"), rs.getTimestamp("created_at").toInstant());
 
+    private final OutboxWriter outbox;
     private final JdbcClient db;
     private final ObjectMapper json;
 
-    public JdbcIncidentStore(JdbcClient db, ObjectMapper json) {
+    public JdbcIncidentStore(JdbcClient db, ObjectMapper json, OutboxWriter outbox) {
+        this.outbox = outbox;
         this.db = db;
         this.json = json;
     }
@@ -64,7 +67,7 @@ public class JdbcIncidentStore implements IncidentRepository, SourceRepository {
                 INSERT INTO audit_logs (tenant_id, source_id, actor, action)
                 VALUES (?, ?, ?, 'SOURCE_CREATED')
                 """).params(actor.tenantId(), source.sourceId(), actor.subject()).update();
-        enqueue(actor.tenantId(), source.sourceId(), "source.created.v1", source);
+        outbox.enqueue(actor.tenantId(), source.sourceId(), UUID.randomUUID(), "source.created.v1", source);
         return source;
     }
 
@@ -148,19 +151,12 @@ public class JdbcIncidentStore implements IncidentRepository, SourceRepository {
                 VALUES (?, ?, ?, ?, ?, ?)
                 """).params(tenant, id, updated.version(), actor.subject(), target.name(), note).update();
         String type = target == Incident.Status.RESOLVED ? "incident.resolved.v1" : "incident.acknowledged.v1";
-        enqueue(tenant, id, type, updated);
+        outbox.enqueue(tenant, id, UUID.randomUUID(), type, updated);
         return updated;
     }
 
-    private Incident find(UUID tenant, UUID id) {
+    public Incident find(UUID tenant, UUID id) {
         return db.sql(INCIDENTS + " AND i.id = :id").param("tenant", tenant).param("id", id)
                 .query(INCIDENT).optional().orElseThrow(NoSuchElementException::new);
-    }
-
-    private void enqueue(UUID tenant, UUID id, String type, Object payload) {
-        db.sql("""
-                INSERT INTO outbox_events (tenant_id, aggregate_id, event_type, payload)
-                VALUES (?, ?, ?, CAST(? AS jsonb))
-                """).params(tenant, id, type, json.writeValueAsString(payload)).update();
     }
 }

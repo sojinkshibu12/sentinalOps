@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "telemetry.metrics.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["event_id", "tenant_id", "source_id", "observed_at", "cpu", "memory", "latency_ms", "error_rate", "requests_per_second", "missing_metric_percentage"],
+  "properties": {
+    "event_id": {"type": "string", "format": "uuid"},
+    "tenant_id": {"type": "string", "format": "uuid"},
+    "source_id": {"$ref": "sample.json#/properties/resourceId"},
+    "observed_at": {"type": "string", "format": "date-time", "pattern": "Z$"},
+    "cpu": {"$ref": "#/$defs/ratio"},
+    "memory": {"$ref": "#/$defs/ratio"},
+    "latency_ms": {"type": ["number", "null"], "minimum": 0},
+    "error_rate": {"$ref": "#/$defs/ratio"},
+    "requests_per_second": {"type": ["number", "null"], "minimum": 0},
+    "missing_metric_percentage": {"enum": [0, 20, 40, 60, 80, 100]}
+  },
+  "$defs": {
+    "ratio": {"type": ["number", "null"], "minimum": 0, "maximum": 1}
+  }
+}

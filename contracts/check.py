@@ -30,12 +30,22 @@ def check():
     def validator(schema):
         return Validator(schema, registry=registry, format_checker=Validator.FORMAT_CHECKER)
 
+    metrics = load("examples/metrics")
+    snapshots = validator(load("metrics"))
+    snapshots.validate(metrics)
+    snapshots.validate(dict(metrics, latency_ms=None, missing_metric_percentage=20))
+    assert not snapshots.is_valid(dict(metrics, cpu=85))
+
     metric = load("examples/metric")
     finding = load("examples/finding")
     validator(load("metric")).validate(metric)
     breach = validator(load("finding"))
     breach.validate(finding)
+    window = load("examples/window")
+    validator(load("window")).validate(window)
     samples = finding["samples"]
+    assert window["payload"]["samples"] == samples
+    assert not validator(load("window")).is_valid(dict(window, payload={"samples": samples[:2]}))
     assert samples[-1] == metric["sample"]
     assert metric["eventId"] == metric["sample"]["sampleId"]
     assert len({s["sampleId"] for s in samples}) == 3

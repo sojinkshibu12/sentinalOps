@@ -4,21 +4,26 @@
 
 ```mermaid
 flowchart LR
-    A[Metrics agent] -->|POST /v1/samples| I[Ingestion API]
-    I --> S[(Telemetry schema)]
-    S --> R[Ingestion relay]
-    R --> M{{Kafka metrics.v1}}
-    M --> D[Detection worker]
-    D --> W[(Detection schema)]
-    W --> P[Detection relay]
-    P --> F{{Kafka findings.v1}}
-    F --> C[Incident worker and API]
-    U[Responder] -->|HTTPS| C
-    C --> B[(Incident schema)]
-    G[Reviewed runbooks] --> C
+    G[Grafana process and HTTP metrics] --> M[Prometheus]
+    M --> T[Python collector]
+    T --> K{{telemetry.metrics.v1}}
+    T --> W{{telemetry.window.v1}}
+    W --> S[CPU scorer]
+    S --> O[(PostgreSQL outbox)]
+    O --> R[Relay]
+    R --> A{{ai.score.v1}}
+    A --> I[Incident worker and API]
+    U[Authenticated operator] --> I
+    I --> O
+    R --> C{{incident.changed.v1}}
+    C --> H[Opening-event analysis]
+    H --> O
+    R --> F{{rca.result.v1}}
+    F --> I
+    R --> P{{source.created.v1}}
 ```
 
-Each relay runs inside its owning service. The three schemas share a PostgreSQL instance. No cross-service SQL joins or foreign keys. A single repository and local Compose deployment are the proposed starting point.
+The [Kafka pipeline](events.md) runs scoring, incident processing and hypothesis generation as separate consumer groups in one deployment. Only opening events produce an RCA result. Each consumer can quarantine records in `incident.dlq`. The following boundaries describe the target service split and earlier raw-sample design.
 
 | Bounded context | Owns | Boundary |
 |---|---|---|
@@ -128,7 +133,7 @@ erDiagram
 
 Use UTC timestamps with time zone. Index samples by acceptance time for expiry, pending outbox rows by insertion sequence and incidents by descending opening time and ID. Add a unique partial index on `(tenant_id, source_id, rule_id) WHERE status <> 'RESOLVED'`. The audit key orders every change within an incident. Grant the API insert and select access only on audit entries. A separate retention job removes expired records. Keep pending outbox rows and their source records until delivered.
 
-## Processing rules
+## Target raw-sample processing rules
 
 1. Ingestion compares normalized payloads on sample ID collisions within the 24-hour retention period. Insert the sample and outbox row atomically. Return 202 after commit. Reject timestamps older than 24 hours or over 60 seconds ahead of server time for new IDs.
 2. Detection locks state per resource and metric. Ignore timestamps at or below the watermark and count them. For a new timestamp, advance the watermark. A gap outside 45–75 seconds resets the streak before evaluating the current reading. A value below 90 clears the window and firing flag. Otherwise retain the latest three qualifying samples. On first reaching three, set firing and enqueue a finding in the same transaction. Stay silent until the streak resets. Resolution alone does not reset the detector.

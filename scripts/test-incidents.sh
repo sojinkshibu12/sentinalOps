@@ -10,10 +10,23 @@ export KEYCLOAK_URL INCIDENT_TOKENS
 cleanup() {
     rm -f "$INCIDENT_TOKENS"/sentinelops-*
     rmdir "$INCIDENT_TOKENS"
+    if [[ -n $broker ]]; then docker stop "$broker" >/dev/null; fi
     if [[ -n ${id:-} ]]; then docker stop "$id" >/dev/null; fi
 }
 id=""
+broker=""
 trap cleanup EXIT
+# Tests must never consume the developer's topics or publish disposable database rows there.
+kafka_port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
+export KAFKA_BOOTSTRAP_SERVERS="127.0.0.1:$kafka_port"
+broker=$(docker run --rm -d -p "127.0.0.1:$kafka_port:9092" \
+    -e KAFKA_NODE_ID=1 -e KAFKA_PROCESS_ROLES=broker,controller \
+    -e KAFKA_LISTENERS=PLAINTEXT://:9092,CONTROLLER://:9093 \
+    -e "KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://$KAFKA_BOOTSTRAP_SERVERS" \
+    -e KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER -e KAFKA_CONTROLLER_QUORUM_VOTERS=1@localhost:9093 \
+    -e KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT \
+    -e KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1 -e KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS=0 \
+    -e KAFKA_AUTO_CREATE_TOPICS_ENABLE=false -e 'KAFKA_HEAP_OPTS=-Xms128m -Xmx384m' apache/kafka:4.1.1)
 python3 scripts/test-login.py "$INCIDENT_TOKENS"
 export INCIDENT_DB_USER=postgres INCIDENT_INTEGRATION=true
 export POSTGRES_PASSWORD="$INCIDENT_DB_PASSWORD"

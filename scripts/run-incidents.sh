@@ -33,6 +33,7 @@ if [[ ! -f .secrets/incident-db ]]; then openssl rand -hex 32 > .secrets/inciden
 export INCIDENT_DB_PASSWORD="$(cat .secrets/incident-db)"
 export KEYCLOAK_URL="http://$(docker compose port keycloak 8080)"
 curl -fsS "$KEYCLOAK_URL/realms/sentinelops/.well-known/openid-configuration" >/dev/null
+export KAFKA_BOOTSTRAP_SERVERS="$(docker compose port kafka 9092)"
 port=$(docker compose port postgres 5432)
 export INCIDENT_DB_URL="jdbc:postgresql://$port/sentinelops?currentSchema=incident"
 docker compose exec -T -e INCIDENT_DB_PASSWORD postgres psql -v ON_ERROR_STOP=1 -U postgres -d sentinelops <<'SQL'

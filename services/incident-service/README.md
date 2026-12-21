@@ -38,7 +38,7 @@ curl -sS -H "$auth" "$api/sources?limit=10"
 
 Lists return `items` and an optional `nextCursor`. Pass it as `cursor` with the same filters. The default limit is 25 and the maximum is 100. Incident filters are `status` and `resourceId`.
 
-New sources have no incidents. Detection and Kafka ingestion are separate work. Run the integration tests below to exercise populated incidents without adding records to your local stack. When an incident exists, use the ID and current version from its response. This example assumes an open incident at version 1 with no intervening updates.
+New sources have no incidents. [Send a CPU window](../../docs/events.md) to open one. Run the integration tests below to exercise populated incidents without adding records to your local stack. When an incident exists, use the ID and current version from its response. This example assumes an open incident at version 1 with no intervening updates.
 
 ```bash
 # Open the login link in a separate private browser session as engineer.
@@ -59,8 +59,8 @@ An invalid request returns 400. Missing or invalid authentication returns 401 an
 - A tenant can register a resource ID once. Composite foreign keys prevent cross-tenant references. Only one unresolved incident per tenant, source and rule is allowed.
 - Indexed keyset pagination uses the timestamp and UUID pair. Incident detail reads use a repeatable-read transaction so state, evidence and audit history share one snapshot.
 - The domain validates transitions. The SQL update matches tenant, ID and expected version, incrementing the version once. The transaction also appends an audit record and queues an outbox event. Source creation follows the same transaction pattern.
-- The outbox stores source and incident snapshots pending publication. The processed-event key is tenant, consumer and event ID. A future consumer should insert that key in the same transaction as its business changes. No Kafka relay or consumer runs in this module yet.
+- The outbox stores source and incident snapshots pending publication. The processed-event key is tenant, consumer and event ID. Four Kafka groups record this key in the same transaction as their writes. A scheduled relay publishes committed events.
 
 ## Tests
 
-Start Keycloak first with `scripts/infra-up.sh keycloak`. Run `scripts/test-incidents.sh` from the repository root using the original generated demo accounts. It starts disposable PostgreSQL on a random loopback port and runs Maven verification with a real HTTP server. The rollback test intentionally forces an outbox constraint violation. The container stops on script exit. Running `mvn verify` alone in this module runs the domain and architecture checks and skips the live database suite.
+Start Keycloak first with `scripts/infra-up.sh keycloak`. Run `scripts/test-incidents.sh` from the repository root using the original generated demo accounts. It starts disposable Kafka and PostgreSQL containers on random loopback ports and runs Maven verification with a real HTTP server. The rollback test intentionally forces an outbox constraint violation. Both containers stop on script exit. Running `mvn verify` alone in this module runs the domain and architecture checks and skips the live database suite.

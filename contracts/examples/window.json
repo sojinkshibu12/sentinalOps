@@ -1,0 +1,32 @@
+{
+  "eventId": "d977d275-061e-4d99-bace-e370ad8ad55d",
+  "tenantId": "00000000-0000-4000-8000-000000000001",
+  "aggregateId": "f689c567-0799-4b66-963e-34e36670d68e",
+  "type": "telemetry.window.v1",
+  "occurredAt": "2026-12-19T10:02:02Z",
+  "payload": {
+    "samples": [
+      {
+        "sampleId": "e396ed77-7dec-422c-8383-86b6ca80ef40",
+        "resourceId": "checkout-01",
+        "observedAt": "2026-12-19T10:00:00Z",
+        "metric": "cpu_percent",
+        "value": 92
+      },
+      {
+        "sampleId": "e396ed77-7dec-422c-8383-86b6ca80ef41",
+        "resourceId": "checkout-01",
+        "observedAt": "2026-12-19T10:01:00Z",
+        "metric": "cpu_percent",
+        "value": 94
+      },
+      {
+        "sampleId": "e396ed77-7dec-422c-8383-86b6ca80ef42",
+        "resourceId": "checkout-01",
+        "observedAt": "2026-12-19T10:02:00Z",
+        "metric": "cpu_percent",
+        "value": 96
+      }
+    ]
+  }
+}

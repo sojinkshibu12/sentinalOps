@@ -6,7 +6,7 @@ An incident intelligence platform for infrastructure metrics. An operator should
 - What evidence caused the detector to alert?
 - Which safe check should I perform next?
 
-**Phase 1 · Day 6** — [Development setup](docs/development.md) and [local infrastructure](docs/infrastructure.md). The [incident service](services/incident-service/README.md) provides PostgreSQL-backed source and incident APIs. Start it with `scripts/run-incidents.sh` after starting Compose. Follow the [Keycloak login guide](docs/authentication.md) to obtain a token.
+**Phase 1 · Day 8** — [Development setup](docs/development.md) and [local infrastructure](docs/infrastructure.md). The [incident service](services/incident-service/README.md) provides PostgreSQL-backed source and incident APIs. Start it with `scripts/run-incidents.sh` after starting Compose. Follow the [Keycloak login guide](docs/authentication.md) to obtain a token.
 
 ## Run the infrastructure
 
@@ -27,9 +27,13 @@ Open the [Grafana dashboard](http://127.0.0.1:3000/d/sentinel-infra) as `admin` 
 4. [Kafka contracts](docs/events.md) link to JSON Schemas and replayable examples.
 5. [Architecture decisions](docs/decisions.md) explain the trade-offs for a solo build.
 
-## Planned end-to-end demo
+## Live metrics
 
-Send CPU readings of 92, 94 and 96 percent for `checkout-01` at one-minute intervals. The third reading opens a high CPU incident. Inspect the readings, threshold and suggested checks. Replay the last sample and verify that the incident count stays at one. Acknowledge, investigate and record a resolution.
+Compose starts the [Python collector](services/metrics-collector/README.md) with Grafana as the default monitored service. It publishes CPU, memory, request rate, HTTP error ratio, mean latency and missing percentage every 30 seconds. Register Grafana and set `COLLECTOR_SOURCE_UUID` in `.env` to enable CPU incident scoring on a fresh deployment.
+
+## Kafka demo
+
+Register a source and [publish a CPU window twice](docs/events.md) to verify that duplicate events have one effect. The incident service uses a threshold rule and generates a read-only investigation hypothesis. Run `scripts/test-incidents.sh` for isolated integration tests.
 
 ## Verify locally
 

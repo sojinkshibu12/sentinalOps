@@ -48,7 +48,9 @@ def main():
         "exec", "-T", "kafka", "/opt/kafka/bin/kafka-topics.sh",
         "--bootstrap-server", "kafka:29092", "--describe"
     ).splitlines()
-    for topic in ("metrics.v1", "findings.v1", "metrics.v1.dlq", "findings.v1.dlq"):
+    for topic in ("metrics.v1", "findings.v1", "metrics.v1.dlq", "findings.v1.dlq",
+                  "telemetry.metrics.v1", "telemetry.window.v1", "ai.score.v1", "incident.changed.v1",
+                  "rca.result.v1", "incident.dlq", "source.created.v1"):
         require(any(line.startswith(f"Topic: {topic}\t") and "PartitionCount: 3" in line
                     and "ReplicationFactor: 1" in line for line in topics),
                 f"Unexpected Kafka topic configuration for {topic}")

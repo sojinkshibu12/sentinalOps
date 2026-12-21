@@ -18,6 +18,7 @@ import tools.jackson.databind.ObjectMapper;
 import static org.junit.jupiter.api.Assertions.*;
 
 @EnabledIfEnvironmentVariable(named = "INCIDENT_INTEGRATION", matches = "true")
+@org.springframework.context.annotation.Import(TestTopics.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class IncidentServiceTest {
     private final HttpClient http = HttpClient.newHttpClient();
