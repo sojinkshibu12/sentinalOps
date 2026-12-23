@@ -1,6 +1,6 @@
 # Incident management API
 
-Java 21, Spring Boot, Spring JDBC and PostgreSQL. The [OpenAPI contract](../../contracts/openapi.yaml) describes the seven routes below. The separately planned metrics collector owns `/v1/samples`.
+Java 21, Spring Boot, Spring JDBC and PostgreSQL. The [OpenAPI contract](../../contracts/openapi.yaml) describes the routes below. The separately planned metrics collector owns `/v1/samples`.
 
 ## Run locally
 
@@ -35,6 +35,7 @@ curl -sS -H "$auth" "$api/sources?limit=10"
 | GET /incidents/{id} | Engineer or Viewer | Incident, explanation, evidence, guidance and audit history |
 | POST /incidents/{id}/ack | Engineer | OPEN becomes ACKNOWLEDGED |
 | POST /incidents/{id}/resolve | Engineer | ACKNOWLEDGED becomes RESOLVED with a required note |
+| POST /incidents/{id}/feedback | Engineer | Record feedback on an attached recommendation without changing status |
 
 Lists return `items` and an optional `nextCursor`. Pass it as `cursor` with the same filters. The default limit is 25 and the maximum is 100. Incident filters are `status` and `resourceId`.
 

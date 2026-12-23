@@ -6,7 +6,17 @@ An incident intelligence platform for infrastructure metrics. An operator should
 - What evidence caused the detector to alert?
 - Which safe check should I perform next?
 
-**Phase 1 · Day 8** — [Development setup](docs/development.md) and [local infrastructure](docs/infrastructure.md). The [incident service](services/incident-service/README.md) provides PostgreSQL-backed source and incident APIs. Start it with `scripts/run-incidents.sh` after starting Compose. Follow the [Keycloak login guide](docs/authentication.md) to obtain a token.
+**Phase 4 · Days 15–18** — [Run incident intelligence, dependency analysis and advisory recommendations](docs/intelligence.md).
+
+**Day 14** — [Start the FastAPI inference service](services/anomaly-detection/README.md) to score Kafka telemetry.
+
+**Day 13** — [Evaluate the local model](ml/README.md#day-13-evaluation) and inspect the [recorded results](ml/evaluation/day13.json).
+
+**Phase 3 · Days 11–12** — [Prepare chronological datasets and train Isolation Forest](ml/README.md#chronological-isolation-forest).
+
+**Days 9–10** — [Run the isolated ML lab](ml/README.md) or inspect the [executed anomaly detection notebook](ml/experiments.ipynb).
+
+**Backend and infrastructure** — [Development setup](docs/development.md) and [local infrastructure](docs/infrastructure.md). The [incident service](services/incident-service/README.md) provides PostgreSQL-backed source and incident APIs. Start it with `scripts/run-incidents.sh` after starting Compose. Follow the [Keycloak login guide](docs/authentication.md) to obtain a token.
 
 ## Run the infrastructure
 

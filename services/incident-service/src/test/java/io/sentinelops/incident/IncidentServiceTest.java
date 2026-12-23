@@ -79,6 +79,27 @@ class IncidentServiceTest {
     }
 
     @Test
+    void feedbackRequiresAttachedRecommendationAndEngineer() throws Exception {
+        UUID id = open(source("feedback-test"),"persistent-anomaly");
+        db.sql("""
+                UPDATE incidents SET guidance='{"recommendations":[{"problem":"high-memory"}]}'
+                WHERE id=?
+                """).param(id).update();
+        String path="/incidents/"+id;
+        String vote = "{\"expectedVersion\":1,\"problem\":\"high-memory\",\"helpful\":false}";
+        call(403,path+"/feedback",viewer,vote);
+        call(404,path+"/feedback",labEngineer,vote);
+        call(400,path+"/feedback",engineer,vote.replace("high-memory","high-cpu"));
+        call(200,path+"/feedback",engineer,vote);
+        call(409,path+"/feedback",engineer,vote);
+        var history = call(200,path,viewer,null).get("history").get(1);
+        assertEquals("high-memory",history.get("problem").asString());
+        assertFalse(history.get("helpful").asBoolean());
+        call(200,path+"/ack",engineer,"{\"expectedVersion\":2}");
+        call(200,path+"/resolve",engineer,"{\"expectedVersion\":3,\"note\":\"Verified recovery\"}");
+    }
+
+    @Test
     void requiresAuthenticationOnEveryRoute() throws Exception {
         String path = "/incidents/" + UUID.randomUUID();
         for (String route : List.of("/incidents", path, "/sources", "/dashboard")) {
@@ -117,7 +138,8 @@ class IncidentServiceTest {
     @Test
     void tiedTimestampsAndConcurrentResponders() throws Exception {
         UUID source = source("checkout-01");
-        String path = "/incidents/" + open(source, "cpu-high");
+        UUID incident = open(source, "cpu-high");
+        String path = "/incidents/" + incident;
         open(source, "disk-high");
         String filter = "/incidents?limit=1&resourceId=checkout-01";
         var first = call(200, filter, viewer, null);
@@ -148,11 +170,11 @@ class IncidentServiceTest {
         assertEquals(3, report.get("version").asInt());
         assertEquals("RESOLVED", report.get("status").asString());
         assertEquals(90, report.at("/evidence/0/threshold").asInt());
-        assertEquals(db.sql("SELECT actor FROM audit_logs WHERE tenant_id=? AND action='ACKNOWLEDGED'")
-                .param(tenant).query(String.class).single(), report.at("/history/2/actor").asString());
+        assertEquals(db.sql("SELECT actor FROM audit_logs WHERE tenant_id=? AND incident_id=? AND action='ACKNOWLEDGED'")
+                .params(tenant,incident).query(String.class).single(), report.at("/history/2/actor").asString());
         assertEquals("Recovered", report.at("/history/2/note").asString());
         assertEquals(1, call(200, "/incidents?status=OPEN&resourceId=checkout-01", viewer, null).get("items").size());
-        assertEquals(2, db.sql("SELECT count(*) FROM outbox_events WHERE tenant_id=? AND event_type LIKE 'incident.%'").param(tenant).query(Integer.class).single());
+        assertEquals(2, db.sql("SELECT count(*) FROM outbox_events WHERE tenant_id=? AND aggregate_id=? AND event_type LIKE 'incident.%'").params(tenant,incident).query(Integer.class).single());
     }
 
     @Test

@@ -57,7 +57,7 @@ class EventConsumers {
         return event;
     }
 
-    private UUID trace(ConsumerRecord<String, byte[]> record) {
+    static UUID trace(ConsumerRecord<String, byte[]> record) {
         var header = record.headers().lastHeader("traceId");
         if (header == null || header.value() == null || header.value().length != 36) {
             throw new IllegalArgumentException("Missing traceId");
@@ -73,7 +73,7 @@ class EventConsumers {
         }
     }
 
-    record Result(Integer basisVersion, String hypothesis) {
+    record Result(Integer basisVersion, String hypothesis, tools.jackson.databind.JsonNode ranking) {
         Result {
             if (basisVersion == null || basisVersion < 1 || hypothesis == null
                     || hypothesis.isBlank() || hypothesis.length() > 2000) {

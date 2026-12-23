@@ -20,7 +20,7 @@ public record Event(UUID eventId, UUID tenantId, UUID aggregateId, String type, 
         return switch (type) {
             case "source.created.v1", "ai.score.v1", "rca.result.v1" -> type;
             case "incident.opened.v1", "incident.evidence-added.v1", "incident.acknowledged.v1",
-                 "incident.resolved.v1", "incident.rca-added.v1" -> "incident.changed.v1";
+                 "incident.feedback.v1", "incident.resolved.v1", "incident.rca-added.v1" -> "incident.changed.v1";
             default -> throw new IllegalArgumentException("Unknown outbox event type");
         };
     }

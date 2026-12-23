@@ -10,7 +10,7 @@ import org.springframework.kafka.core.KafkaAdmin;
 class TestTopics {
     @Bean
     KafkaAdmin.NewTopics integrationTopics() {
-        return new KafkaAdmin.NewTopics(Stream.of("telemetry.window.v1", "ai.score.v1", "incident.changed.v1",
+        return new KafkaAdmin.NewTopics(Stream.of("ai.prediction.v1", "telemetry.window.v1", "ai.score.v1", "incident.changed.v1",
                 "rca.result.v1", "incident.dlq", "source.created.v1")
                 .map(name -> new NewTopic(name, 3, (short) 1)).toArray(NewTopic[]::new));
     }

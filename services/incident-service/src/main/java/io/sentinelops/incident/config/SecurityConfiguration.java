@@ -90,7 +90,7 @@ class SecurityConfiguration {
                         .requestMatchers(HttpMethod.GET, "/api/v1/incidents", "/api/v1/incidents/{id}",
                                 "/api/v1/dashboard").hasAnyRole("Engineer", "Viewer")
                         .requestMatchers(HttpMethod.POST, "/api/v1/incidents/{id}/ack",
-                                "/api/v1/incidents/{id}/resolve").hasRole("Engineer")
+                                "/api/v1/incidents/{id}/resolve", "/api/v1/incidents/{id}/feedback").hasRole("Engineer")
                         .anyRequest().denyAll())
                 .exceptionHandling(errors -> errors.authenticationEntryPoint(unauthorized).accessDeniedHandler(forbidden))
                 .oauth2ResourceServer(oauth -> oauth.authenticationManagerResolver(resolver)

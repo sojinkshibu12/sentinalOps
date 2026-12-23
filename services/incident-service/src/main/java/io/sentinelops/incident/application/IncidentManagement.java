@@ -35,6 +35,10 @@ public record IncidentManagement(IncidentRepository incidents, SourceRepository 
         return incidents.report(tenant, id);
     }
 
+    public Incident feedback(Actor actor, UUID id, int version, String problem, boolean helpful, String note) {
+        return incidents.feedback(actor,id,version,problem,helpful,note);
+    }
+
     public Incident acknowledge(Actor actor, UUID id, int version, String note) {
         return incidents.transition(actor, id, Incident.Status.ACKNOWLEDGED, version, note);
     }

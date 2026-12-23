@@ -8,6 +8,7 @@ import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.util.backoff.FixedBackOff;
+import org.springframework.kafka.support.ExponentialBackOffWithMaxRetries;
 import tools.jackson.core.JacksonException;
 
 @Configuration(proxyBeanMethods = false)
@@ -15,7 +16,10 @@ import tools.jackson.core.JacksonException;
 class KafkaConfiguration {
     @Bean
     DefaultErrorHandler kafkaErrorHandler(BrokerPublisher publisher) {
-        var handler = new DefaultErrorHandler(publisher::quarantine, new FixedBackOff(1000, 2));
+        var backoff = new ExponentialBackOffWithMaxRetries(2);
+        backoff.setInitialInterval(1000);
+        backoff.setMultiplier(2);
+        var handler = new DefaultErrorHandler(publisher::quarantine, backoff);
         handler.addNotRetryableExceptions(IllegalArgumentException.class, JacksonException.class);
         handler.setBackOffFunction((record, failure) -> {
             for (Throwable cause = failure; cause != null; cause = cause.getCause()) {

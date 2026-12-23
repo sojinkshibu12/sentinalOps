@@ -112,10 +112,44 @@ services:
     command:
       - |
         for topic in metrics.v1 findings.v1 metrics.v1.dlq findings.v1.dlq \
-                     telemetry.metrics.v1 telemetry.window.v1 ai.score.v1 incident.changed.v1 rca.result.v1 incident.dlq source.created.v1; do
+                     telemetry.metrics.v1 ai.prediction.v1 ai.prediction.dlq telemetry.window.v1 ai.score.v1 incident.changed.v1 rca.result.v1 incident.dlq source.created.v1; do
           /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 \
             --create --if-not-exists --topic "$$topic" --partitions 3 --replication-factor 1
         done
+
+  rca-service:
+    <<: *service
+    profiles: ["ai"]
+    build: ./services/rca-service
+    ports: ["127.0.0.1:${RCA_PORT:-8001}:8001"]
+    stop_grace_period: 15s
+    healthcheck:
+      <<: *health
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)"]
+
+  anomaly-detection:
+    <<: *service
+    profiles: ["ai"]
+    build:
+      context: .
+      dockerfile: services/anomaly-detection/Dockerfile
+    depends_on:
+      kafka-init: {condition: service_completed_successfully}
+    mem_limit: 640m
+    cpus: 1
+    ports: ["127.0.0.1:${INFERENCE_PORT:-8000}:8000"]
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      PREDICTION_MODE: ${PREDICTION_MODE:-active}
+    volumes:
+      - type: bind
+        source: ./ml/models/isolation/local
+        target: /app/ml/models/isolation/local
+        read_only: true
+        bind: {create_host_path: false}
+    healthcheck:
+      <<: *health
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
 
   metrics-collector:
     <<: *service

@@ -151,6 +151,29 @@ paths:
         '401': {$ref: '#/components/responses/Error'}
         '403': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
+  /incidents/{incidentId}/feedback:
+    parameters:
+      - $ref: '#/components/parameters/IncidentId'
+    post:
+      operationId: recordFeedback
+      summary: Record Engineer feedback on an attached recommendation
+      description: Feedback does not authorize remediation. A stale version returns 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Feedback'}
+      responses:
+        '200':
+          description: Updated incident
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Incident'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
   /incidents/{incidentId}/ack:
     parameters:
       - $ref: '#/components/parameters/IncidentId'
@@ -237,6 +260,15 @@ components:
         name: {type: string}
         resourceId: {$ref: './sample.json#/properties/resourceId'}
         createdAt: {type: string, format: date-time}
+    Feedback:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, problem, helpful]
+      properties:
+        expectedVersion: {type: integer, minimum: 1}
+        problem: {type: string, pattern: '^[a-z-]{1,64}$'}
+        helpful: {type: boolean}
+        note: {type: string, maxLength: 2000}
     Acknowledge:
       type: object
       additionalProperties: false
@@ -277,12 +309,24 @@ components:
                 oneOf:
                   - $ref: './finding.json'
                   - type: object
+                    required: [eventId, type, windows, recommendations]
+                    properties:
+                      eventId: {type: string, format: uuid}
+                      type: {const: prediction.persistence.v1}
+                      windows:
+                        type: array
+                        minItems: 3
+                        maxItems: 3
+                        items: {$ref: './prediction.json'}
+                      recommendations: {type: object}
+                  - type: object
                     additionalProperties: false
                     required: [eventId, type, basisVersion, hypothesis]
                     properties:
                       eventId: {type: string, format: uuid}
                       type: {const: rca.result.v1}
                       basisVersion: {type: integer, minimum: 1}
+                      ranking: {type: array, items: {type: object}}
                       hypothesis: {type: string, minLength: 1, maxLength: 2000}
             guidance:
               type: object
@@ -303,6 +347,8 @@ components:
                 properties:
                   version: {type: integer, minimum: 1}
                   actor: {type: string}
-                  action: {type: string, enum: [OPENED, EVIDENCE_ADDED, RCA_ADDED, ACKNOWLEDGED, RESOLVED]}
+                  helpful: {type: boolean}
+                  problem: {type: string}
+                  action: {type: string, enum: [OPENED, EVIDENCE_ADDED, RCA_ADDED, FEEDBACK, ACKNOWLEDGED, RESOLVED]}
                   note: {type: string}
                   recordedAt: {type: string, format: date-time}

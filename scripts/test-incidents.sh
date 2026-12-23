@@ -7,7 +7,9 @@ export INCIDENT_DB_PASSWORD="$(openssl rand -hex 32)"
 KEYCLOAK_URL="http://$(docker compose port keycloak 8080)"
 INCIDENT_TOKENS=$(mktemp -d)
 export KEYCLOAK_URL INCIDENT_TOKENS
+rca_pid=""
 cleanup() {
+    if [[ -n $rca_pid ]]; then kill "$rca_pid" 2>/dev/null || true; fi
     rm -f "$INCIDENT_TOKENS"/sentinelops-*
     rmdir "$INCIDENT_TOKENS"
     if [[ -n $broker ]]; then docker stop "$broker" >/dev/null; fi
@@ -27,6 +29,11 @@ broker=$(docker run --rm -d -p "127.0.0.1:$kafka_port:9092" \
     -e KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT \
     -e KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1 -e KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS=0 \
     -e KAFKA_AUTO_CREATE_TOPICS_ENABLE=false -e 'KAFKA_HEAP_OPTS=-Xms128m -Xmx384m' apache/kafka:4.1.1)
+rca_port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
+export RCA_URL="http://127.0.0.1:$rca_port"
+python3 -m uvicorn analysis_api:app --app-dir services/rca-service --host 127.0.0.1 --port "$rca_port" &
+rca_pid=$!
+curl --retry 8 --retry-delay 1 --retry-connrefused -fsS "$RCA_URL/health" >/dev/null
 python3 scripts/test-login.py "$INCIDENT_TOKENS"
 export INCIDENT_DB_USER=postgres INCIDENT_INTEGRATION=true
 export POSTGRES_PASSWORD="$INCIDENT_DB_PASSWORD"

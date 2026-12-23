@@ -26,3 +26,14 @@ kubeconfig
 
 # Local Compose secrets
 /.secrets/
+
+# Reproducible ML data, models and local tracking
+/ml/datasets/rcaeval/
+/ml/datasets/local*.parquet
+/ml/models/*.joblib
+/ml/mlruns/
+/ml/mlflow.db*
+/ml/artifacts/
+/ml/.cache/
+/ml/datasets/processed/
+/ml/models/isolation/

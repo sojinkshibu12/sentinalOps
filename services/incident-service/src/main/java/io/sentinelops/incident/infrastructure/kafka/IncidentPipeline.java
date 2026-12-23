@@ -15,12 +15,14 @@ import static io.sentinelops.incident.infrastructure.kafka.EventConsumers.*;
 @Component
 @Transactional
 class IncidentPipeline {
+    private final DependencyAnalysis analysis;
     private final OutboxWriter outbox;
     private final JdbcClient db;
     private final ObjectMapper json;
     private final JdbcIncidentStore incidents;
 
-    IncidentPipeline(JdbcClient db, ObjectMapper json, JdbcIncidentStore incidents, OutboxWriter outbox) {
+    IncidentPipeline(JdbcClient db, ObjectMapper json, JdbcIncidentStore incidents, OutboxWriter outbox, DependencyAnalysis analysis) {
+        this.analysis = analysis;
         this.outbox = outbox;
         this.db = db;
         this.json = json;
@@ -38,11 +40,17 @@ class IncidentPipeline {
         requireSource(event, score.window());
         if (score.score() == 0) return;
         UUID tenant = event.tenantId();
+        db.sql("SELECT id FROM sources WHERE tenant_id=? AND id=? FOR UPDATE")
+                .params(tenant,event.aggregateId()).query(UUID.class).single();
+        if (db.sql("SELECT EXISTS(SELECT 1 FROM incidents WHERE tenant_id=? AND source_id=? AND rule_id='persistent-anomaly' AND status <> 'RESOLVED')")
+                .params(tenant,event.aggregateId()).query(Boolean.class).single()) return;
         UUID id = db.sql("""
                 INSERT INTO incidents (tenant_id, source_id, rule_id, explanation, guidance)
-                VALUES (?, ?, 'cpu-high', 'Three consecutive CPU readings reached at least 90%.',
-                    '{"runbookId":"cpu-investigation","revision":1,"steps":["Compare traffic and latency.",
-                    "Inspect process CPU and recent deployments.","Escalate if the cause remains unclear."]}')
+                SELECT ?, ?, 'cpu-high', 'Three consecutive CPU readings reached at least 90%.',
+                    jsonb_build_object('runbookId','cpu-investigation','revision',revision,
+                      'requiresApproval',true,'steps',jsonb_build_array(investigation),
+                      'recommendations',jsonb_build_array(to_jsonb(t)))
+                FROM recommendation_templates t WHERE problem='high-cpu'
                 ON CONFLICT (tenant_id, source_id, rule_id) WHERE status <> 'RESOLVED'
                 DO UPDATE SET version = incidents.version + 1 RETURNING id
                 """).params(tenant, event.aggregateId()).query(UUID.class).single();
@@ -64,13 +72,18 @@ class IncidentPipeline {
         }
         if (!claim(event, CHANGES) || !event.type().equals("incident.opened.v1")) return;
         var actual = incidents.find(event.tenantId(), event.aggregateId());
-        if (!actual.sourceId().equals(snapshot.sourceId()) || !actual.ruleId().equals("cpu-high")
+        if (!actual.sourceId().equals(snapshot.sourceId()) || !actual.ruleId().equals(snapshot.ruleId())
                 || snapshot.status() != Incident.Status.OPEN || snapshot.version() != 1) {
             throw new IllegalArgumentException("Inconsistent opening event");
         }
+        if (actual.ruleId().equals("persistent-anomaly")) {
+            outbox.enqueue(event.tenantId(), event.aggregateId(), trace, "rca.result.v1",
+                    analysis.analyze(event.tenantId(), event.aggregateId(), actual.resourceId(), snapshot.version()));
+            return;
+        }
         outbox.enqueue(event.tenantId(), event.aggregateId(), trace, "rca.result.v1",
                 new Result(snapshot.version(), "CPU saturation may reflect increased load or a busy process. "
-                        + "Compare traffic and process CPU before drawing a conclusion."));
+                        + "Compare traffic and process CPU before drawing a conclusion.", null));
     }
 
     public void result(Event event, UUID trace, Result result) {
@@ -82,8 +95,10 @@ class IncidentPipeline {
                 WHERE tenant_id = ? AND id = ? AND version >= ?
                 """).params(tenant, id, result.basisVersion()).update();
         if (updated != 1) throw new IllegalStateException("Incident version not available");
-        evidence(event, id, Map.of("eventId", event.eventId(), "type", event.type(),
+        var finding = new java.util.HashMap<String,Object>(Map.of("eventId", event.eventId(), "type", event.type(),
                 "basisVersion", result.basisVersion(), "hypothesis", result.hypothesis()));
+        if (result.ranking()!=null) finding.put("ranking",result.ranking());
+        evidence(event,id,finding);
         changed(tenant, incidents.find(tenant, id), trace, "RCA_ADDED", "incident.rca-added.v1");
     }
 
@@ -108,7 +123,7 @@ class IncidentPipeline {
                 """).params(event.tenantId(), id, event.eventId(), json.writeValueAsString(finding)).update();
     }
 
-    private void changed(UUID tenant, Incident snapshot, UUID trace, String action, String type) {
+    public void changed(UUID tenant, Incident snapshot, UUID trace, String action, String type) {
         db.sql("""
                 INSERT INTO audit_logs(tenant_id, incident_id, version, actor, action)
                 VALUES (?, ?, ?, 'system', ?)

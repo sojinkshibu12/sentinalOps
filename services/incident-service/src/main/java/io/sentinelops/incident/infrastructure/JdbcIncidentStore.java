@@ -119,8 +119,10 @@ public class JdbcIncidentStore implements IncidentRepository, SourceRepository {
                 """).params(tenant, id).query((rs, row) -> object(rs.getString(1))).list();
         var history = db.sql("""
                 SELECT jsonb_strip_nulls(jsonb_build_object('actor', actor, 'action', action,
-                    'note', note, 'version', version, 'recordedAt', recorded_at))
-                FROM audit_logs WHERE tenant_id = ? AND incident_id = ? ORDER BY version
+                    'note', note, 'version', version, 'recordedAt', recorded_at,
+                    'problem', problem, 'helpful', helpful))
+                FROM audit_logs LEFT JOIN recommendation_feedback USING(tenant_id,incident_id,version)
+                WHERE tenant_id = ? AND incident_id = ? ORDER BY version
                 """).params(tenant, id).query((rs, row) -> object(rs.getString(1))).list();
         return db.sql("SELECT explanation, guidance FROM incidents WHERE tenant_id = ? AND id = ?")
                 .params(tenant, id).query((rs, row) -> new Report(incident, rs.getString("explanation"),
@@ -152,6 +154,31 @@ public class JdbcIncidentStore implements IncidentRepository, SourceRepository {
                 """).params(tenant, id, updated.version(), actor.subject(), target.name(), note).update();
         String type = target == Incident.Status.RESOLVED ? "incident.resolved.v1" : "incident.acknowledged.v1";
         outbox.enqueue(tenant, id, UUID.randomUUID(), type, updated);
+        return updated;
+    }
+
+    @Override
+    @Transactional
+    public Incident feedback(Actor actor, UUID id, int version, String problem, boolean helpful, String note) {
+        UUID tenant = actor.tenantId();
+        find(tenant,id);
+        if (note != null && note.isBlank()) throw new IllegalArgumentException("Empty feedback note");
+        boolean suggested = db.sql("""
+                SELECT EXISTS (SELECT FROM incidents i,
+                  jsonb_array_elements(i.guidance->'recommendations') r
+                  WHERE tenant_id=? AND id=? AND r->>'problem'=?)
+                """).params(tenant,id,problem).query(Boolean.class).single();
+        if (!suggested) throw new IllegalArgumentException("Recommendation not attached");
+        if (db.sql("UPDATE incidents SET version=version+1 WHERE tenant_id=? AND id=? AND version=?")
+                .params(tenant,id,version).update()!=1) throw new IncidentConflict("Stale incident version");
+        var updated = find(tenant,id);
+        db.sql("""
+                INSERT INTO audit_logs(tenant_id,incident_id,version,actor,action,note)
+                VALUES (?,?,?,?,'FEEDBACK',?)
+                """).params(tenant,id,updated.version(),actor.subject(),note).update();
+        db.sql("INSERT INTO recommendation_feedback VALUES (?,?,?,?,?)")
+                .params(tenant,id,updated.version(),problem,helpful).update();
+        outbox.enqueue(tenant,id,UUID.randomUUID(),"incident.feedback.v1",updated);
         return updated;
     }
 

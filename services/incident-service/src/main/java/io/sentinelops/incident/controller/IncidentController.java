@@ -57,6 +57,13 @@ public class IncidentController {
         return new IncidentReport(service.report(actor(jwt).tenantId(), id));
     }
 
+    @PostMapping("/incidents/{id}/feedback")
+    public Incident feedback(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
+                             @Valid @RequestBody FeedbackRequest request) {
+        return service.feedback(actor(jwt), id, request.expectedVersion(), request.problem(),
+                request.helpful(), request.note());
+    }
+
     @PostMapping("/incidents/{id}/ack")
     public Incident acknowledge(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
                                 @Valid @RequestBody TransitionRequest request) {

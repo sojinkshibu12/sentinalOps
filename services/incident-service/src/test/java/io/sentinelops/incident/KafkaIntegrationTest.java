@@ -158,6 +158,58 @@ class KafkaIntegrationTest {
         await().atMost(Duration.ofSeconds(30)).until(() -> count("incidents") == 1);
     }
 
+    private void predict(UUID sourceId, String resource, Instant time, boolean anomaly,
+                         boolean missing, String mode) throws Exception {
+        var body = new HashMap<String,Object>();
+        body.put("tenant_id",tenant);
+        body.put("event_id",UUID.randomUUID());
+        body.put("observed_at",time);
+        body.put("source",resource);
+        body.put("anomaly",anomaly);
+        body.put("score",anomaly ? 0.81 : 0.2);
+        body.put("threshold",0.52);
+        body.put("model_version","v1");
+        body.put("mode",mode);
+        body.put("missing_data",missing);
+        body.put("history_size",3);
+        body.put("problems",List.of("high-error-rate"));
+        body.put("error_rate",0.55);
+        var record = new ProducerRecord<>("ai.prediction.v1",tenant+":"+sourceId,json.writeValueAsBytes(body));
+        record.headers().add("traceId",trace.toString().getBytes(StandardCharsets.UTF_8));
+        kafka.send(record).get(10,TimeUnit.SECONDS);
+        kafka.send(record).get(10,TimeUnit.SECONDS);
+    }
+
+    @Test
+    void persistentPredictionAndDependencyEvidence() throws Exception {
+        UUID dependency = UUID.randomUUID();
+        db.sql("INSERT INTO sources(id,tenant_id,name,resource_id) VALUES (?,?,'API','frontend'),(?,?,'DB','postgresql')")
+                .params(source,tenant,dependency,tenant).update();
+        Instant t = Instant.now().minusSeconds(200);
+        predict(dependency,"postgresql",t,true,false,"active");
+        await().atMost(Duration.ofSeconds(30)).until(() -> count("prediction_windows")==1);
+        predict(source,"frontend",t,true,false,"shadow");
+        predict(source,"frontend",t.plusSeconds(10),true,true,"active");
+        predict(source,"frontend",t.plusSeconds(30),true,false,"active");
+        predict(source,"frontend",t.plusSeconds(60),false,false,"active");
+        await().atMost(Duration.ofSeconds(20)).until(() -> count("prediction_windows")==3);
+        assertEquals(0,count("incidents"));
+        predict(source,"frontend",t.plusSeconds(90),true,false,"active");
+        predict(source,"frontend",t.plusSeconds(120),true,false,"active");
+        predict(source,"frontend",t.plusSeconds(15),true,false,"active");
+        await().atMost(Duration.ofSeconds(35)).untilAsserted(() -> {
+            assertEquals(5,count("prediction_windows"));
+            assertEquals(1,count("incidents"));
+            assertEquals(2,count("incident_evidence"));
+            assertEquals("CRITICAL",db.sql("SELECT severity FROM incidents WHERE tenant_id=?")
+                    .param(tenant).query(String.class).single());
+            assertEquals("postgresql",db.sql("""
+                    SELECT finding#>>'{ranking,0,source}' FROM incident_evidence
+                    WHERE tenant_id=? AND finding->>'type'='rca.result.v1'
+                    """).param(tenant).query(String.class).single());
+        });
+    }
+
     private ConsumerRecord<String, byte[]> receive(KafkaConsumer<String, byte[]> reader) {
         long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
         while (System.nanoTime() < deadline) {
