@@ -44,4 +44,10 @@ GRANT USAGE, CREATE ON SCHEMA incident TO incident_app;
 SQL
 cd services/incident-service
 mvn -B -ntp package
+# An explicit origin list stays restrictive unless public HTTPS is opted in.
+if [[ -v MONITOR_ORIGINS ]]; then public_default=false; else public_default=true; fi
+export MONITOR_PUBLIC_HTTPS="${MONITOR_PUBLIC_HTTPS:-$public_default}"
+export MONITOR_ORIGINS="${MONITOR_ORIGINS-http://127.0.0.1:8080,http://127.0.0.1:8000,http://127.0.0.1:8001,http://127.0.0.1:3105}"
+python -c "import psycopg, psutil, sklearn, httpx, aiokafka" || { echo "Install services/metrics-collector/requirements-endpoints.txt in .venv"; exit 1; }
+INCIDENT_DB_ADDRESS="$port" OPENBLAS_NUM_THREADS=1 python ../metrics-collector/endpoints.py "$$" &
 exec java -jar "$jar" --spring.flyway.locations=classpath:db/migration,classpath:db/local

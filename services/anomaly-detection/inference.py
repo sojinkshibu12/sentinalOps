@@ -192,6 +192,9 @@ class Stream:
             mode=self.mode,
             problems=signals,
             error_rate=sample.error_rate,
+            cpu=sample.cpu,
+            memory=sample.memory,
+            requests_per_second=sample.requests_per_second,
             latency_ms=sample.latency_ms,
         )
         await producer.send_and_wait(

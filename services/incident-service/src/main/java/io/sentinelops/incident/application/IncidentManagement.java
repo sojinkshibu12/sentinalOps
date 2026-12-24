@@ -10,8 +10,20 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Function;
 
-public record IncidentManagement(IncidentRepository incidents, SourceRepository sources) {
+public record IncidentManagement(IncidentRepository incidents, SourceRepository sources, io.sentinelops.incident.repository.MonitoringRepository monitoring, io.sentinelops.incident.repository.EndpointRepository endpoints) {
     public record Page<T>(List<T> items, String nextCursor) {}
+    public java.util.Map<String,Object> monitor(UUID tenant,int hours,String resource,String scope) {
+        return monitoring.snapshot(tenant,hours,resource,scope);
+    }
+
+    public String revision(UUID tenant) { return monitoring.revision(tenant); }
+
+    public List<java.util.Map<String,Object>> monitors(UUID tenant) { return endpoints.monitors(tenant); }
+    public UUID connect(Actor actor, String name, String resource, String kind, String url) {
+        return endpoints.connect(actor,name,resource,kind,url);
+    }
+    public void configure(Actor actor, UUID id, String kind, String url) { endpoints.configure(actor,id,kind,url); }
+    public void command(Actor actor, UUID id, String action) { endpoints.command(actor,id,action); }
 
     public Source create(Actor actor, String name, String resourceId) {
         return sources.create(actor, name.strip(), resourceId);

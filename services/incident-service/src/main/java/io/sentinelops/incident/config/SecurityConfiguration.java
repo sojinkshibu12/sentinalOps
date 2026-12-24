@@ -43,7 +43,7 @@ class SecurityConfiguration {
             if (jwt.getAudience() != null && jwt.getAudience().contains(identity.audience())
                     && jwt.getExpiresAt() != null && jwt.getSubject() != null && !jwt.getSubject().isBlank()
                     && "Bearer".equals(jwt.getClaims().get("typ"))
-                    && identity.client().equals(jwt.getClaims().get("azp"))
+                    && (identity.client().equals(jwt.getClaims().get("azp")) || "sentinelops-web".equals(jwt.getClaims().get("azp")))
                     && realm.tenant().toString().equals(jwt.getClaims().get("tenant_id"))) {
                 return OAuth2TokenValidatorResult.success();
             }
@@ -85,10 +85,10 @@ class SecurityConfiguration {
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/sources").hasRole("Admin")
-                        .requestMatchers(HttpMethod.POST, "/api/v1/sources").hasRole("Admin")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/sources", "/api/v1/monitors", "/api/v1/monitors/**").hasRole("Admin")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/sources", "/api/v1/monitors", "/api/v1/monitors/**").hasRole("Admin")
                         .requestMatchers(HttpMethod.GET, "/api/v1/incidents", "/api/v1/incidents/{id}",
-                                "/api/v1/dashboard").hasAnyRole("Engineer", "Viewer")
+                                "/api/v1/monitoring", "/api/v1/events", "/api/v1/dashboard").hasAnyRole("Engineer", "Viewer")
                         .requestMatchers(HttpMethod.POST, "/api/v1/incidents/{id}/ack",
                                 "/api/v1/incidents/{id}/resolve", "/api/v1/incidents/{id}/feedback").hasRole("Engineer")
                         .anyRequest().denyAll())

@@ -37,3 +37,4 @@ kubeconfig
 /ml/.cache/
 /ml/datasets/processed/
 /ml/models/isolation/
+/reports/coffee-shop/

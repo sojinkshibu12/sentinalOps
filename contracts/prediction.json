@@ -47,10 +47,7 @@
       "maximum": 1
     },
     "model_version": {
-      "enum": [
-        "v1",
-        "rules-v1"
-      ]
+      "type": "string", "pattern": "^(v1|rules-v1|endpoint-v[1-9][0-9]*)$"
     },
     "mode": {
       "enum": [
@@ -90,6 +87,29 @@
       "maximum": 1
     },
     "latency_ms": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "cpu": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 1
+    },
+    "memory": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 1
+    },
+    "requests_per_second": {
       "type": [
         "number",
         "null"

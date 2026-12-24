@@ -65,6 +65,57 @@ class IncidentServiceTest {
         return UUID.fromString(call(201, "/sources", admin, body).get("sourceId").asString());
     }
 
+    @Test
+    void externalProjectsAreAtomicAndScoped() throws Exception {
+        String path="/monitors/projects";
+        String body="""
+            {"source":{"resourceId":"shop-live","name":"Storefront"},"kind":"http","url":"https://store.example.com/health"}
+            """;
+        call(403,path,viewer,body);
+        call(400,path,admin,body.replace("https:","http:"));
+        call(400,path,admin,body.replace("store.example.com","127.0.0.1"));
+        call(400,path,admin,body.replace("store.example.com","store.example.com:8080"));
+        UUID id=UUID.fromString(call(201,path,admin,body).get("sourceId").asString());
+        call(409,path,admin,body);
+        UUID local=source("local-only");
+        for(UUID source:List.of(local,id)) {
+            db.sql("""
+              INSERT INTO prediction_windows VALUES (?, ?, gen_random_uuid(), now()-interval '5 seconds',
+                false,0.1,'{"latency_ms":77,"error_rate":0}')
+              """).params(tenant,source).update();
+        }
+        String route="/monitoring?scope=projects";
+        var result=call(200,route,viewer,null);
+        assertTrue(result.get("services").toString().contains("shop-live"));
+        assertFalse(result.get("services").toString().contains("local-only"));
+        assertTrue(call(200,route+"&resource=local-only",viewer,null).get("series").isEmpty());
+        assertEquals(1.0,call(200,route+"&resource=shop-live",viewer,null).at("/series/0/availability").asDouble());
+        assertTrue(call(200,route,labEngineer,null).get("services").isEmpty());
+    }
+
+    @Test
+    void monitorControlIsTenantAndOriginScoped() throws Exception {
+        UUID id = source("custom-endpoint");
+        String body = """
+                {"sourceId":"%s","url":"http://127.0.0.1:8000/health","kind":"http"}
+                """.formatted(id);
+        call(403,"/monitors",viewer,null);
+        call(403,"/monitors",engineer,body);
+        call(400,"/monitors",admin,body.replace("8000","9000"));
+        call(400,"/monitors",admin,body.replace("/health","/health?token=secret"));
+        call(409,"/monitors",labAdmin,body);
+        call(200,"/monitors",admin,body);
+        call(409,"/monitors",admin,body);
+        String path = "/monitors/"+id+"/";
+        call(404,path+"pause",labAdmin,"{}");
+        call(200,path+"pause",admin,"{}");
+        assertFalse(call(200,"/monitors",admin,null).get("items").get(0).get("enabled").asBoolean());
+        call(200,path+"resume",admin,"{}");
+        call(200,path+"train",admin,"{}");
+        assertTrue(call(200,"/monitors",admin,null).get("items").get(0).get("requested").asBoolean());
+        assertEquals(0,call(200,"/monitors",labAdmin,null).get("items").size());
+    }
+
     private UUID open(UUID source, String rule) {
         UUID id = UUID.randomUUID();
         db.sql("""
@@ -97,6 +148,32 @@ class IncidentServiceTest {
         assertFalse(history.get("helpful").asBoolean());
         call(200,path+"/ack",engineer,"{\"expectedVersion\":2}");
         call(200,path+"/resolve",engineer,"{\"expectedVersion\":3,\"note\":\"Verified recovery\"}");
+    }
+
+    @Test
+    void monitoringRespectsTenantAndRole() throws Exception {
+        UUID id = source("monitor-test");
+        db.sql("""
+            INSERT INTO prediction_windows VALUES (?, ?, gen_random_uuid(), now()-interval '5 seconds',
+                true,0.75,'{"cpu":0.43,"memory":0.5,"latency_ms":66,"error_rate":0.12,"threshold":0.6,"problems":["high-error-rate"]}')
+            """).params(tenant,id).update();
+        String route="/monitoring?resource=monitor-test&hours=1";
+        var services=call(200,route,viewer,null).get("services");
+        var latest=services.valueStream().filter(s -> "monitor-test".equals(s.get("resource").asString())).findFirst().orElseThrow();
+        assertEquals("high-error-rate", latest.get("signals").asString());
+        assertEquals(0.6, latest.get("threshold").asDouble(),0.001);
+        call(401,route,null,null);
+        call(403,route,admin,null);
+        call(400,"/monitoring?hours=100",viewer,null);
+        assertTrue(call(200,route,labEngineer,null).get("series").isEmpty());
+        assertEquals(0.43,call(200,route,viewer,null).at("/series/0/cpu").asDouble(),0.001);
+        var stream = HttpRequest.newBuilder(URI.create(base+"/events"))
+                .header("Authorization","Bearer "+engineer).build();
+        var events = http.send(stream,HttpResponse.BodyHandlers.ofLines());
+        assertEquals(200,events.statusCode());
+        try (var lines=events.body()) {
+            assertTrue(lines.findFirst().orElseThrow().contains("revision"));
+        }
     }
 
     @Test

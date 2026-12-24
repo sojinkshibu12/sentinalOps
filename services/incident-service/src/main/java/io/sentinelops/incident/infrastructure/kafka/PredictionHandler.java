@@ -31,7 +31,7 @@ class PredictionHandler {
         if (record.value() == null) throw new IllegalArgumentException("Empty prediction");
         var p = json.readValue(record.value(), Prediction.class);
         if (p == null) throw new IllegalArgumentException("Empty prediction");
-        if (p.mode().equals("shadow") || p.missing_data()) return;
+        if (p.mode().equals("shadow")) return;
         UUID tenant = p.tenant_id();
         UUID source = db.sql("SELECT id FROM sources WHERE tenant_id=? AND resource_id=? FOR UPDATE")
                 .params(tenant,p.source()).query(UUID.class).optional()
@@ -40,6 +40,13 @@ class PredictionHandler {
             throw new IllegalArgumentException("Mismatched prediction key");
         if (p.observed_at().isAfter(Instant.now().plusSeconds(60))) throw new IllegalArgumentException("Future prediction");
         var time = Timestamp.from(p.observed_at());
+        if (p.missing_data()) {
+            db.sql("""
+                    INSERT INTO partial_windows(tenant_id,source_id,event_id,observed_at,prediction)
+                    VALUES (?,?,?,?,CAST(? AS jsonb)) ON CONFLICT DO NOTHING
+                    """).params(tenant,source,p.event_id(),time,json.writeValueAsString(p)).update();
+            return;
+        }
         int added = db.sql("""
                 INSERT INTO prediction_windows(tenant_id,source_id,event_id,observed_at,anomaly,score,prediction)
                 SELECT ?,?,?,?,?,?,CAST(? AS jsonb)

@@ -199,6 +199,7 @@ class KafkaIntegrationTest {
         predict(source,"frontend",t.plusSeconds(15),true,false,"active");
         await().atMost(Duration.ofSeconds(35)).untilAsserted(() -> {
             assertEquals(5,count("prediction_windows"));
+            assertEquals(1,count("partial_windows"));
             assertEquals(1,count("incidents"));
             assertEquals(2,count("incident_evidence"));
             assertEquals("CRITICAL",db.sql("SELECT severity FROM incidents WHERE tenant_id=?")

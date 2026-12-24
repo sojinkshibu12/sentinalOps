@@ -1,4 +1,4 @@
--r requirements.txt
+-r requirements-endpoints.txt
 pytest
 pytest-asyncio
 pytest-cov

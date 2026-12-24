@@ -35,6 +35,8 @@ python3 -m uvicorn analysis_api:app --app-dir services/rca-service --host 127.0.
 rca_pid=$!
 curl --retry 8 --retry-delay 1 --retry-connrefused -fsS "$RCA_URL/health" >/dev/null
 python3 scripts/test-login.py "$INCIDENT_TOKENS"
+export MONITOR_ORIGINS=http://127.0.0.1:8000
+export MONITOR_PUBLIC_HTTPS=true
 export INCIDENT_DB_USER=postgres INCIDENT_INTEGRATION=true
 export POSTGRES_PASSWORD="$INCIDENT_DB_PASSWORD"
 id=$(docker run --rm -d -e POSTGRES_PASSWORD -p 127.0.0.1::5432 postgres:17-alpine)
@@ -45,4 +47,4 @@ for attempt in {1..60}; do
 done
 docker exec "$id" psql -U postgres -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA incident'
 cd services/incident-service
-mvn -B -ntp verify
+mvn -B -ntp "${INCIDENT_TEST_PHASE:-verify}"

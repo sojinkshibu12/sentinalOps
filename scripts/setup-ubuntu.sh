@@ -35,5 +35,5 @@ tar -xzf "$work/helm.tar.gz" -C "$work" linux-amd64/helm
 install -m 755 "$work/minikube" "$work/kubectl" "$work/linux-amd64/helm" "$base/bin/"
 
 python3 -m venv .venv
-.venv/bin/python -m pip install -r contracts/requirements.txt
+.venv/bin/python -m pip install -r contracts/requirements.txt -r services/metrics-collector/requirements-endpoints.txt
 echo 'Run source scripts/activate.sh and then scripts/check-env.sh'

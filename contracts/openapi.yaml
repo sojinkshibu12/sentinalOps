@@ -37,6 +37,108 @@ paths:
         '403': {$ref: '#/components/responses/Error'}
         '409': {$ref: '#/components/responses/Error'}
         '503': {$ref: '#/components/responses/Error'}
+  /monitors:
+    get:
+      operationId: listMonitors
+      summary: Inspect the tenant's monitor status and training progress as Admin
+      responses:
+        '200':
+          description: Enabled origins and latest per-source observations
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [origins, items]
+                properties:
+                  origins: {type: string}
+                  publicHttps: {type: boolean}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: {type: string, format: uuid}
+                        resource: {type: string}
+                        enabled: {type: boolean}
+                        kind: {enum: [http, json, resources]}
+                        version: {type: integer}
+                        fresh: {type: integer}
+                        requested: {type: boolean}
+        '403': {$ref: '#/components/responses/Error'}
+    post:
+      operationId: connectMonitor
+      summary: Attach an approved HTTP or JSON URL to a source as Admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sourceId, url, kind]
+              properties:
+                sourceId: {type: string, format: uuid}
+                kind: {enum: [http, json]}
+                url: {type: string, format: uri, maxLength: 1024}
+      responses:
+        '200': {description: Monitor connected}
+        '400': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /monitors/projects:
+    post:
+      operationId: connectProject
+      summary: Register a source and attach one HTTP or JSON monitor atomically as Admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source, kind, url]
+              properties:
+                source:
+                  type: object
+                  required: [name, resourceId]
+                  properties:
+                    name: {type: string, maxLength: 120}
+                    resourceId: {$ref: './sample.json#/properties/resourceId'}
+                kind: {enum: [http, json]}
+                url: {type: string, format: uri, maxLength: 1024}
+      responses:
+        '201':
+          description: Project connected
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sourceId: {type: string, format: uuid}
+        '400': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /monitoring:
+    get:
+      operationId: monitoringSnapshot
+      summary: List services and metric buckets as Engineer or Viewer
+      parameters:
+        - {in: query, name: scope, schema: {enum: [all, projects], default: all}}
+        - {in: query, name: hours, schema: {enum: [1, 6, 24], default: 1}}
+        - {in: query, name: resource, schema: {type: string}}
+      responses:
+        '200': {description: "Scope, services and time series for the tenant"}
+        '400': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+  /monitors/{id}/{action}:
+    post:
+      operationId: controlMonitor
+      summary: Pause, resume or queue training as Admin
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+        - {in: path, name: action, required: true, schema: {enum: [pause, resume, train]}}
+      responses:
+        '200': {description: Command accepted}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
   /sources:
     get:
       operationId: listSources

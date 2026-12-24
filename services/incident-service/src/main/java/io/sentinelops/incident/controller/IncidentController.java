@@ -25,6 +25,38 @@ public class IncidentController {
         return new Actor(UUID.fromString(jwt.getClaimAsString("tenant_id")), jwt.getSubject());
     }
 
+    public record Endpoint(@NotNull UUID sourceId, @NotBlank String kind, @NotBlank @Size(max=1024) String url) {}
+
+    @GetMapping("/monitors")
+    public java.util.Map<String,Object> monitors(@AuthenticationPrincipal Jwt jwt) {
+        return java.util.Map.of("items",service.monitors(actor(jwt).tenantId()),
+            "publicHttps",Boolean.parseBoolean(System.getenv("MONITOR_PUBLIC_HTTPS")),
+            "origins",System.getenv().getOrDefault("MONITOR_ORIGINS",""));
+    }
+
+    public record Project(@NotNull @Valid CreateSourceRequest source, @NotBlank String kind,
+                          @NotBlank @Size(max=1024) String url) {}
+
+    @PostMapping("/monitors/projects")
+    @ResponseStatus(HttpStatus.CREATED)
+    public java.util.Map<String,UUID> connect(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody Project request) {
+        return java.util.Map.of("sourceId",service.connect(actor(jwt),request.source().name(),
+            request.source().resourceId(),request.kind(),request.url()));
+    }
+
+    @PostMapping("/monitors")
+    public java.util.Map<String,Boolean> configure(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody Endpoint request) {
+        service.configure(actor(jwt),request.sourceId(),request.kind(),request.url());
+        return java.util.Map.of("configured",true);
+    }
+
+    @PostMapping("/monitors/{id}/{action}")
+    public java.util.Map<String,Boolean> command(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
+                                                @PathVariable String action) {
+        service.command(actor(jwt),id,action);
+        return java.util.Map.of("accepted",true);
+    }
+
     @PostMapping("/sources")
     @ResponseStatus(HttpStatus.CREATED)
     public Source create(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody CreateSourceRequest request) {

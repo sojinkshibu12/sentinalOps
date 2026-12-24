@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Fieldwork Coffee · Demo store</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #faf8ef;
+      color: #182f29;
+      font:
+        16px Arial,
+        sans-serif;
+    }
+    main,
+    header,
+    .bar {
+      width: min(1140px, 91%);
+      margin: auto;
+    }
+    header,
+    .row,
+    .bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    header {
+      padding: 22px 0;
+      border-bottom: 1px solid #c5cbbd;
+    }
+    .brand,
+    h1,
+    h2 {
+      font-family: Georgia, serif;
+      letter-spacing: -0.05em;
+    }
+    .brand {
+      font-size: 30px;
+      font-weight: bold;
+    }
+    .mark {
+      display: inline-block;
+      width: 24px;
+      height: 31px;
+      background: #eb582e;
+      border-radius: 55%;
+      transform: rotate(32deg);
+      vertical-align: middle;
+      margin-right: 10px;
+    }
+    .mark:before {
+      content: "";
+      position: absolute;
+      inset: 0 11px;
+      background: #faf8ef;
+      transform: skew(12deg);
+    }
+    button,
+    a {
+      cursor: pointer;
+      font: inherit;
+      color: inherit;
+    }
+    button {
+      border: 1px solid;
+      border-radius: 32px;
+      padding: 11px 19px;
+      background: transparent;
+      font-size: 14px;
+      font-weight: bold;
+    }
+    button:hover {
+      background: #e6eadc;
+    }
+    button.solid,
+    .add:hover {
+      background: #182f29;
+      color: white;
+    }
+    button.solid:hover {
+      background: #305147;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    small,
+    .label {
+      font: bold 11px monospace;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+    }
+    .intro {
+      margin: 38px 0 28px;
+      align-items: end;
+    }
+    .intro p {
+      margin: 0;
+      color: #53645e;
+      line-height: 1.5;
+    }
+    h1 {
+      font-size: clamp(42px, 6vw, 76px);
+      font-weight: 400;
+      line-height: 1;
+      margin: 9px 0 0;
+    }
+    .dot {
+      color: #e4532a;
+    }
+    #shelf {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
+    }
+    .art {
+      position: relative;
+      border-radius: 16px;
+      overflow: hidden;
+      background: var(--bg);
+    }
+    .art svg {
+      display: block;
+      width: 100%;
+      height: clamp(225px, 23vw, 315px);
+    }
+    .art small {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      padding: 7px 10px;
+      background: #faf8ef;
+      border-radius: 20px;
+    }
+    h2 {
+      font-size: 30px;
+      margin: 16px 0 4px;
+    }
+    article p {
+      color: #53645e;
+      margin: 0 0 16px;
+      font-size: 14px;
+    }
+    .add {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+    }
+    #test {
+      background: #142f29;
+      color: #fffdf4;
+      margin-top: 38px;
+      padding: 22px 0 26px;
+    }
+    .bar {
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+    .bar a {
+      font-size: 13px;
+      color: #b6dacb;
+    }
+    .bar button {
+      border-color: #78948b;
+      color: white;
+    }
+    .bar button:hover,
+    .bar [aria-pressed="true"] {
+      background: #e3f8b5;
+      color: #143326;
+    }
+    .bar button[data-mode="outage"][aria-pressed="true"] {
+      background: #ff9878;
+    }
+    .bar .row {
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+    #state {
+      font: 15px monospace;
+      margin-top: 7px;
+      color: #e3f8b5;
+    }
+    #stats {
+      border-top: 1px solid #476059;
+      padding-top: 16px;
+      margin-top: 20px;
+      font: 14px monospace;
+    }
+    dialog {
+      border: 0;
+      border-radius: 20px;
+      color: inherit;
+      background: #faf8ef;
+      width: min(92%, 450px);
+      padding: 26px;
+    }
+    dialog::backdrop {
+      background: #102d277a;
+    }
+    dialog h2 {
+      margin: 0;
+    }
+    dialog p {
+      line-height: 1.5;
+    }
+    #items .row {
+      padding: 16px 0;
+      border-bottom: 1px solid #cad0bf;
+    }
+    #items button {
+      padding: 6px 11px;
+    }
+    #pay {
+      width: 100%;
+    }
+    #feedback {
+      color: #9e3b21;
+    }
+    #empty {
+      grid-column: 1/-1;
+      padding: 60px 0;
+      text-align: center;
+    }
+    footer {
+      font-size: 13px;
+      text-align: center;
+      padding: 18px;
+      color: #52635d;
+    }
+    @media (max-width: 740px) {
+      #shelf {
+        grid-template-columns: 1fr;
+      }
+      .intro {
+        align-items: start;
+        flex-direction: column;
+      }
+      .brand {
+        font-size: 23px;
+      }
+      .art svg {
+        height: 260px;
+      }
+      .intro {
+        margin-top: 28px;
+      }
+      .bar button {
+        padding: 10px 12px;
+      }
+      .bar {
+        gap: 14px;
+      }
+      #stats {
+        justify-content: flex-start;
+      }
+      header button {
+        padding: 10px 13px;
+      }
+    }
+  </style>
+  <header>
+    <div class="brand"><i class="mark"></i>Fieldwork Coffee</div>
+    <button id="cart" class="solid">Bag (0)</button>
+  </header>
+  <main>
+    <div class="row intro">
+      <div>
+        <small>Roaster’s selection &nbsp; / &nbsp; 01—03</small>
+        <h1>Whole bean coffee<span class="dot">.</span></h1>
+      </div>
+      <p>
+        Three single origins, roasted in small batches.<br />Each bag holds 250
+        g.
+      </p>
+    </div>
+    <section id="shelf" aria-label="Coffee selection">
+      <p>Loading coffees…</p>
+    </section>
+  </main>
+  <section id="test">
+    <div class="bar">
+      <div>
+        <small>SentinelOps · Test controls</small>
+        <div id="state" role="status">Connecting…</div>
+      </div>
+      <div class="row">
+        <button data-mode="normal">Normal</button
+        ><button data-mode="slow">Slow requests</button
+        ><button data-mode="outage">HTTP 503</button>
+      </div>
+      <a href="/metrics.json" target="_blank">View metrics ↗</a>
+    </div>
+    <div id="stats" class="bar"></div>
+  </section>
+  <footer>
+    Local demo · No real orders or payments · Faults reset after two minutes
+  </footer>
+  <dialog id="bag">
+    <div class="row">
+      <h2>Your bag</h2>
+      <button id="close" aria-label="Close">×</button>
+    </div>
+    <div id="items"></div>
+    <p id="feedback" role="status"></p>
+    <button id="pay" class="solid">Demo checkout</button>
+  </dialog>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const money = (n) => "$" + (n / 100).toFixed(2);
+    const palettes = [
+      ["#f3d6bd", "#f16a35", "#6f241a", "#ffda73"],
+      ["#dce4c1", "#e8c444", "#174c41", "#f9efc6"],
+      ["#dfdcef", "#7877b6", "#232a61", "#fff0c4"],
+    ];
+    function illustration(i) {
+      const [bg, bag, ink, sun] = palettes[i];
+      return `<div class="art" style="--bg:${bg}"><svg aria-hidden="true" viewBox="0 0 340 300">
+ <defs><linearGradient id="fold${i}"><stop stop-color="#000" stop-opacity=".18"/><stop offset=".1" stop-color="white" stop-opacity=".12"/><stop offset=".5" stop-color="white" stop-opacity="0"/><stop offset=".92" stop-opacity=".07"/><stop offset="1" stop-opacity=".22"/></linearGradient>
+ <filter id="blur${i}" x="-50%" y="-100%" width="200%" height="300%"><feGaussianBlur stdDeviation="6"/></filter></defs>
+ <ellipse cx="184" cy="268" rx="92" ry="8" fill="#37210e" opacity=".28" filter="url(#blur${i})"/>
+ <g transform="rotate(${i === 1 ? 0 : i === 0 ? -5 : 5} 170 150)">
+ <path fill="${ink}" d="M98 36 L243 36 L257 252 L239 270 H91Z"/>
+ <path fill="${bag}" d="M97 32 H243 L239 64 L246 252 L239 270 H91 L102 64Z"/>
+ <path fill="none" stroke="${ink}" opacity=".45" d="M98 40H242 M100 54H241 M100 58H240 M94 257H243"/>
+ <path fill="url(#fold${i})" d="M97 32 H243 L239 64 L246 252 L239 270 H91 L102 64Z"/>
+ <rect x="112" y="81" width="116" height="144" rx="2" fill="#fff5db"/>
+ <text x="170" y="109" text-anchor="middle" fill="${ink}" font-family="Georgia" font-weight="bold" font-size="21" letter-spacing="-1">Fieldwork</text>
+ <text x="170" y="122" text-anchor="middle" fill="${ink}" font-size="7" letter-spacing="3">COFFEE</text>
+ <path fill="${bag}" d="M120 199V179A50 50 0 0 1 220 179V199Z"/>
+ <circle cx="${i === 0 ? 152 : 186}" cy="155" r="17" fill="${sun}"/>
+ ${i === 2 ? '<circle cx="178" cy="150" r="15" fill="' + bag + '"/>' : ""}
+ <path fill="${ink}" d="M120 184 Q140 144 169 175 T220 164 V200 H120Z"/>
+ ${[0, 1, 2, 3].map((n) => `<path fill="none" stroke="${sun}" stroke-width="1.2" d="M121 ${185 + n * 4} Q148 ${168 + n * 7} 171 ${185 + n * 4} T219 ${177 + n * 6}"/>`).join("")}
+ <text x="170" y="215" text-anchor="middle" fill="${ink}" font-family="monospace" font-size="8" letter-spacing="1">N° 0${i + 1} / 250 G</text></g></svg>`;
+    }
+    let products = [],
+      cart = JSON.parse(localStorage.getItem("fieldwork") || "{}"),
+      paying = false;
+    async function post(path, body) {
+      const r = await fetch(path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!r.ok)
+        throw Error(
+          r.status === 503
+            ? "Store unavailable. Your cart is saved."
+            : "Request failed. Try again.",
+        );
+      return r.json();
+    }
+    function render() {
+      $("cart").textContent =
+        "Bag (" + Object.values(cart).reduce((a, b) => a + b, 0) + ")";
+      localStorage.setItem("fieldwork", JSON.stringify(cart));
+      const rows = products.filter((p) => cart[p.id]);
+      $("items").innerHTML =
+        rows
+          .map(
+            (p) =>
+              `<div class="row"><strong>${p.name}</strong><button data-minus="${p.id}" aria-label="Remove one ${p.name}">−</button>${cart[p.id]}<button data-plus="${p.id}" aria-label="Add one ${p.name}">+</button>${money(p.price * cart[p.id])}</div>`,
+          )
+          .join("") || "<p>Your bag is empty.</p>";
+      $("pay").disabled = !rows.length || paying;
+      $("pay").textContent = paying
+        ? "Processing…"
+        : "Demo checkout · " +
+          money(rows.reduce((n, p) => n + p.price * cart[p.id], 0));
+    }
+    async function load() {
+      try {
+        const r = await fetch("/api/products");
+        if (!r.ok) throw Error();
+        products = await r.json();
+        $("shelf").innerHTML = products
+          .map(
+            (p, i) =>
+              `<article>${illustration(i)}<small>${p.roast} roast</small></div><h2>${p.name}</h2><p>${p.origin} · ${p.notes}</p><button class="add" data-plus="${p.id}"><span>+ Add to bag</span><span>${money(p.price)}</span></button></article>`,
+          )
+          .join("");
+        render();
+      } catch {
+        $("shelf").innerHTML =
+          '<div id="empty">Store unavailable. Choose Normal below to recover.</div>';
+      }
+    }
+    document.addEventListener("click", async (e) => {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      const { plus, minus, mode } = btn.dataset;
+      if (mode) {
+        try {
+          await post("/scenario", { name: mode });
+          await stats();
+          if (!products.length && mode === "normal") await load();
+        } catch {
+          $("state").textContent = "Control unavailable";
+        }
+      }
+      if (paying) return;
+      const id = plus || minus;
+      if (id) {
+        cart[id] = Math.min(10, (cart[id] || 0) + (plus ? 1 : -1));
+        if (!cart[id]) delete cart[id];
+        $("feedback").textContent = "";
+        render();
+      }
+      if (btn.id === "cart") {
+        $("feedback").textContent = "";
+        $("bag").showModal();
+      }
+      if (btn.id === "close") $("bag").close();
+      if (btn.id === "pay") {
+        paying = true;
+        render();
+        try {
+          const order = await post("/api/checkout", { items: cart });
+          cart = {};
+          $("feedback").textContent =
+            "Demo order #" +
+            order.order +
+            " confirmed · " +
+            money(order.total) +
+            " · No charge.";
+        } catch (err) {
+          $("feedback").textContent = err.message;
+        } finally {
+          paying = false;
+          render();
+        }
+      }
+    });
+    async function stats() {
+      try {
+        const m = await (
+          await fetch("/metrics.json", { cache: "no-store" })
+        ).json();
+        if (!m.scenario) throw Error();
+        document
+          .querySelectorAll("[data-mode]")
+          .forEach((b) =>
+            b.setAttribute("aria-pressed", b.dataset.mode === m.scenario),
+          );
+        $("state").textContent =
+          m.scenario === "normal"
+            ? "● Normal traffic"
+            : (m.scenario === "slow" ? "Slow requests" : "HTTP 503") +
+              " · " +
+              m.remaining +
+              "s left";
+        $("stats").innerHTML =
+          `<span>Last 30s</span><span>${m.requests_per_second.toFixed(2)} req/s</span><span>p95 ${m.latency_ms.toFixed(1)} ms</span><span>${(100 * m.error_rate).toFixed(1)}% errors</span><span>CPU ${(100 * m.cpu).toFixed(2)}%</span><span>RAM ${(100 * m.memory).toFixed(2)}%</span>`;
+        if (!products.length && $("empty") && m.scenario === "normal")
+          await load();
+      } catch {
+        $("state").textContent = "Waiting for metrics…";
+      }
+    }
+    load();
+    stats();
+    setInterval(stats, 3000);
+  </script>
+</html>

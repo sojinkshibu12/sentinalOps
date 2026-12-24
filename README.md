@@ -1,5 +1,6 @@
 # sentinalOps
 
+**Phase 5 · Web console** — [Start the React dashboard and sign in for live data](frontend/README.md).
 An incident intelligence platform for infrastructure metrics. An operator should be able to answer three questions from one incident report.
 
 - Which resource changed, when, and by how much?
@@ -54,3 +55,9 @@ uv run --with-requirements contracts/requirements.txt python contracts/check.py
 ```
 
 The check validates the OpenAPI document, Kafka examples and rejected inputs. The service-level acceptance tests remain implementation work.
+
+## Monitor a custom application
+
+[Connect an HTTP or JSON endpoint, collect live metrics and retrain a per-service model](docs/custom-endpoints.md).
+
+Try the [Fieldwork Coffee demo store](examples/coffee-shop/README.md) to test checkout, HTTP failures, latency and recovery locally.
