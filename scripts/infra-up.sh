@@ -14,4 +14,9 @@ for name in postgres monitor grafana keycloak-root sentinelops{,-lab}-{admin,eng
     fi
     test -s "$file" || { echo "Empty secret: $file" >&2; exit 1; }
 done
-docker compose up -d --wait --wait-timeout 180 "$@"
+if [[ ",${COMPOSE_PROFILES:-}," == *,stack,* ]]; then
+    if [[ ! -s .secrets/incident-db ]]; then openssl rand -hex 32 >.secrets/incident-db; fi
+    # Keep the host login private. Non-root services read only the mounted copy.
+    install -m 0444 .secrets/incident-db .secrets/incident-container
+fi
+docker compose up -d --wait --wait-timeout 300 "$@"

@@ -1,0 +1,67 @@
+{{- range $job := list "create-role" "migrate" "topics" }}
+{{- $ns := ternary "sentinel-app" "sentinel-data" (eq $job "migrate") }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: {{ $job }}, namespace: {{ $ns }}}
+automountServiceAccountToken: false
+---
+apiVersion: batch/v1
+kind: Job
+metadata: {name: {{ $job }}-{{ $.Release.Revision }}, namespace: {{ $ns }}}
+spec:
+  backoffLimit: 7
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels: {app: {{ $job }}}
+    spec:
+      serviceAccountName: {{ $job }}
+      automountServiceAccountToken: false
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ if eq $job "topics" }}1000{{ else }}10001{{ end }}
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: {{ $job }}
+          resources:
+            requests: {cpu: 100m, memory: 64Mi}
+            limits: {cpu: 800m, memory: 448Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          {{- if eq $job "topics" }}
+          image: apache/kafka:4.1.1
+          command: [/bin/bash, -ec]
+          args:
+            - |
+              until (echo >/dev/tcp/kafka/29092) 2>/dev/null; do sleep 3; done
+              export KAFKA_HEAP_OPTS="-Xms32m -Xmx192m"
+              for topic in metrics.v1 findings.v1 metrics.v1.dlq findings.v1.dlq telemetry.metrics.v1 ai.prediction.v1 ai.prediction.dlq telemetry.window.v1 ai.score.v1 incident.changed.v1 rca.result.v1 incident.dlq source.created.v1; do
+                /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 --create --if-not-exists --topic "$topic" --partitions 3 --replication-factor 1
+              done
+          {{- else }}
+          {{- if eq $job "migrate" }}
+          image: {{ $.Values.imagePrefix }}/incident-service:{{ $.Values.tag }}
+          args: ["--migrate"]
+          envFrom: [{configMapRef: {name: incident-service}}]
+          {{- else }}
+          image: postgres:17-alpine
+          command: [/bin/sh, -ec]
+          args: ["until pg_isready -h postgres -U postgres; do sleep 3; done; sh /init/incident-role.sh"]
+          {{- end }}
+          volumeMounts:
+            - {name: credentials, mountPath: /run/secrets, readOnly: true}
+            {{- if eq $job "create-role" }}
+            - {name: init, mountPath: /init}
+            {{- end }}
+      volumes:
+        - name: credentials
+          secret: {secretName: {{ ternary "database" "bootstrap" (eq $job "migrate") }}, defaultMode: 288}
+        {{- if eq $job "create-role" }}
+        - {name: init, configMap: {name: create-role}}
+        {{- end }}
+          {{- end }}
+{{- end }}

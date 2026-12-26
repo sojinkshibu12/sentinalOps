@@ -1,0 +1,67 @@
+{{- $namespaces := dict "migrate" "app" "topics" "data" "create-role" "data" }}
+{{- range $name, $s := .Values.services }}
+{{- $_ := set $namespaces $name $s.ns }}
+{{- end }}
+{{- range $ns := list "app" "ml" "monitoring" "data" "demo" }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: isolate, namespace: sentinel-{{ $ns }}}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+          podSelector: {matchLabels: {k8s-app: kube-dns}}
+      ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: workload-reader, namespace: sentinel-{{ $ns }}}
+rules:
+  - apiGroups: [""]
+    resources: [pods, services, events, persistentvolumeclaims]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [deployments, statefulsets]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: observers, namespace: sentinel-{{ $ns }}}
+subjects:
+  - {kind: Group, name: sentinel-observers, apiGroup: rbac.authorization.k8s.io}
+roleRef: {kind: Role, name: workload-reader, apiGroup: rbac.authorization.k8s.io}
+{{- end }}
+{{- range $dst, $s := .Values.services }}
+{{- $sources := $s.from | default list }}
+{{- if eq $dst "postgres" }}{{ $sources = append $sources "create-role" }}{{ end }}
+{{- range $src := $sources }}
+{{- $srcns := index $namespaces $src }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: to-{{ $dst }}-from-{{ $src }}, namespace: sentinel-{{ $srcns }}}
+spec:
+  podSelector: {matchLabels: {app: {{ $src }}}}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: sentinel-{{ $s.ns }}}}
+          podSelector: {matchLabels: {app: {{ $dst }}}}
+      ports: [{port: {{ $s.port }}}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: from-{{ $src }}-to-{{ $dst }}, namespace: sentinel-{{ $s.ns }}}
+spec:
+  podSelector: {matchLabels: {app: {{ $dst }}}}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: sentinel-{{ $srcns }}}}
+          podSelector: {matchLabels: {app: {{ $src }}}}
+      ports: [{port: {{ $s.port }}}]
+{{- end }}
+{{- end }}

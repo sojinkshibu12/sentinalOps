@@ -1,0 +1,192 @@
+{{- define "probe" -}}
+{{- if .s.check }}
+exec:
+  command: ["/bin/sh", "-ec", {{ .s.check | quote }}]
+{{- else if or (not .s.path) (and .live .s.tcpLive) }}
+tcpSocket: {port: {{ .s.port }}}
+{{- else }}
+httpGet:
+  port: {{ default .s.port .s.probePort }}
+  path: {{ if .live }}{{ default .s.path .s.live }}{{ else }}{{ .s.path }}{{ end }}
+  {{- if .s.host }}
+  httpHeaders: [{name: Host, value: {{ .s.host }}}]
+  {{- end }}
+{{- end }}
+{{- end }}
+{{- range $name, $s := .Values.services }}
+{{- $ns := printf "sentinel-%s" $s.ns }}
+{{- $labels := dict "app" $name "app.kubernetes.io/instance" $.Release.Name }}
+{{- $uid := default 10001 $s.uid }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: {{ $name }}, namespace: {{ $ns }}}
+automountServiceAccountToken: false
+{{- if $s.env }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: {{ $name }}, namespace: {{ $ns }}}
+data: {{ $s.env | toJson }}
+{{- end }}
+{{- if or $s.port $s.disk }}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: {{ $name }}, namespace: {{ $ns }}}
+spec:
+  selector: {{ $labels | toJson }}
+  {{- if not $s.port }}
+  clusterIP: None
+  {{- else }}
+  ports: [{port: {{ $s.port }}, targetPort: {{ $s.port }}}]
+  {{- end }}
+{{- end }}
+---
+apiVersion: apps/v1
+kind: {{ if $s.disk }}StatefulSet{{ else }}Deployment{{ end }}
+metadata: {name: {{ $name }}, namespace: {{ $ns }}}
+spec:
+  {{- if not $s.scalable }}
+  replicas: 1
+  {{- end }}
+  selector:
+    matchLabels: {{ $labels | toJson }}
+  {{- if $s.disk }}
+  serviceName: {{ $name }}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 2Gi}}
+  {{- else if eq $name "endpoint-worker" }}
+  strategy: {type: Recreate}
+  {{- else }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  {{- end }}
+  template:
+    metadata:
+      labels: {{ $labels | toJson }}
+      annotations:
+        config-hash: {{ $s.env | toJson | sha256sum | quote }}
+        {{- if eq $name "frontend" }}
+        rollout: {{ $.Values.revisionLabel | quote }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 45
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ $uid }}
+        fsGroup: {{ $uid }}
+        seccompProfile: {type: RuntimeDefault}
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector: {matchLabels: {{ $labels | toJson }}}
+      {{- if or (eq $name "incident-service") (eq $name "endpoint-worker") }}
+      initContainers:
+        - name: await-schema
+          image: postgres:17-alpine
+          command: ["/bin/sh","-ec"]
+          args:
+            - |
+              export PGPASSWORD="$(cat /run/secrets/spring.datasource.password)"
+              until psql -h postgres.sentinel-data -U incident_app -d sentinelops -Atc "SELECT 1 FROM incident.flyway_schema_history WHERE success AND version='5'" | grep -qx 1; do sleep 4; done
+          volumeMounts: [{name: credentials, mountPath: /run/secrets, readOnly: true}]
+          resources: {requests: {cpu: 10m, memory: 16Mi}, limits: {cpu: 100m, memory: 64Mi}}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+      {{- end }}
+      containers:
+        - name: {{ $name }}
+          image: {{ default (printf "%s/%s:%s" $.Values.imagePrefix (default $name $s.repo) $.Values.tag) $s.image }}
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            readOnlyRootFilesystem: {{ not (has $name (list "kafka" "keycloak" "grafana" "postgres")) }}
+          resources:
+            requests: {cpu: {{ if $s.scalable }}100m{{ else }}50m{{ end }}, memory: {{ div $s.memory 3 }}Mi}
+            limits: {cpu: {{ default "500m" $s.cpu }}, memory: {{ $s.memory }}Mi}
+          {{- with $s.env }}
+          envFrom: [{configMapRef: {name: {{ $name }}}}]
+          {{- end }}
+          {{- with $s.command }}
+          command: {{ . | toJson }}
+          {{- end }}
+          {{- with $s.args }}
+          args: {{ . | toJson }}
+          {{- end }}
+          startupProbe:
+            {{- include "probe" (dict "s" $s "live" false) | nindent 12 }}
+            periodSeconds: 5
+            timeoutSeconds: 4
+            failureThreshold: 60
+          readinessProbe:
+            {{- include "probe" (dict "s" $s "live" false) | nindent 12 }}
+            periodSeconds: 10
+            timeoutSeconds: 4
+          livenessProbe:
+            {{- include "probe" (dict "s" $s "live" true) | nindent 12 }}
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 5
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            {{- with $s.disk }}
+            - {name: data, mountPath: {{ . }}}
+            {{- end }}
+            {{- if $s.secret }}
+            - {name: credentials, mountPath: /run/secrets, readOnly: true}
+            {{- end }}
+            {{- with $s.config }}
+            - {name: config, mountPath: {{ .path }}, readOnly: true}
+            {{- end }}
+      volumes:
+        - {name: tmp, emptyDir: {sizeLimit: 128Mi}}
+        {{- with $s.secret }}
+        - {name: credentials, secret: {secretName: {{ . }}, defaultMode: 288}}
+        {{- end }}
+        {{- with $s.config }}
+        - name: config
+          configMap:
+            name: {{ .name }}
+            {{- if eq $name "grafana" }}
+            items:
+              - {key: provider.yml, path: dashboards/provider.yml}
+              - {key: prometheus.yml, path: datasources/prometheus.yml}
+              - {key: overview.json, path: panels/overview.json}
+            {{- end }}
+        {{- end }}
+{{- if $s.scalable }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: {{ $name }}, namespace: {{ $ns }}}
+spec:
+  minReplicas: {{ $.Values.replicas }}
+  maxReplicas: {{ $.Values.maxReplicas }}
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: {{ $name }}}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: 70}
+{{- if $.Values.pdb }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: {name: {{ $name }}, namespace: {{ $ns }}}
+spec:
+  minAvailable: 1
+  selector: {matchLabels: {{ $labels | toJson }}}
+{{- end }}
+{{- end }}
+{{- end }}

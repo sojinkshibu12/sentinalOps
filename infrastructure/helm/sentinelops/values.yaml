@@ -1,0 +1,209 @@
+imagePrefix: sentinel-local
+tag: "0.1.0"
+replicas: 1
+maxReplicas: 3
+pdb: false
+revisionLabel: stable
+services:
+  postgres:
+    ns: data
+    image: postgres:17-alpine
+    uid: 70
+    port: 5432
+    from: [incident-service, endpoint-worker, postgres-exporter, migrate]
+    disk: /var/lib/postgresql/data
+    memory: 384
+    env:
+      PGDATA: /var/lib/postgresql/data/pgdata
+      POSTGRES_DB: sentinelops
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres
+    secret: postgres
+    config: {name: postgres-init, path: /docker-entrypoint-initdb.d}
+    check: 'pg_isready -h 127.0.0.1 -U postgres -d sentinelops'
+  kafka:
+    ns: data
+    image: apache/kafka:4.1.1
+    uid: 1000
+    port: 29092
+    from: [kafka, topics, kafka-exporter, metrics-collector, endpoint-worker, incident-service, anomaly-detection]
+    disk: /var/lib/kafka/data
+    memory: 832
+    env:
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENERS: INTERNAL://:29092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka.sentinel-data:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_LOG_DIRS: /var/lib/kafka/data/logs
+      KAFKA_LOG_RETENTION_HOURS: "24"
+      KAFKA_LOG_SEGMENT_MS: "36000000"
+      KAFKA_LOG_RETENTION_BYTES: "32000000"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_HEAP_OPTS: -Xms128m -Xmx384m
+  keycloak:
+    ns: app
+    image: quay.io/keycloak/keycloak:26.5.5
+    uid: 1000
+    port: 8080
+    from: [traefik, incident-service]
+    disk: /opt/keycloak/data
+    memory: 896
+    cpu: 1500m
+    secret: keycloak
+    config: {name: realms, path: /opt/sentinelops}
+    command: [/bin/bash, /opt/sentinelops/start.sh]
+    env:
+      KC_BOOTSTRAP_ADMIN_USERNAME: bootstrap
+      KC_HEALTH_ENABLED: "true"
+      KC_HOSTNAME: https://127.0.0.1:8443
+      KC_PROXY_HEADERS: xforwarded
+      JAVA_OPTS_KC_HEAP: -Xms64m -Xmx420m
+    probePort: 9000
+    path: /health/ready
+    live: /health/live
+  incident-service:
+    ns: app
+    port: 8080
+    from: [traefik]
+    memory: 768
+    cpu: 1500m
+    secret: database
+    scalable: true
+    env:
+      SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+      SPRING_FLYWAY_ENABLED: "false"
+      INCIDENT_DB_URL: jdbc:postgresql://postgres.sentinel-data:5432/sentinelops?currentSchema=incident
+      KAFKA_BOOTSTRAP_SERVERS: kafka.sentinel-data:29092
+      KEYCLOAK_URL: https://127.0.0.1:8443
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      RCA_URL: http://rca-service.sentinel-ml:8001
+      MONITOR_ORIGINS: http://coffee-shop.sentinel-demo:3105,http://rca-service.sentinel-ml:8001
+    path: /actuator/health
+    tcpLive: true
+  endpoint-worker:
+    ns: app
+    secret: database
+    memory: 512
+    env:
+      INCIDENT_DB_PASSWORD_FILE: /run/secrets/spring.datasource.password
+      INCIDENT_DB_ADDRESS: postgres.sentinel-data:5432
+      KAFKA_BOOTSTRAP_SERVERS: kafka.sentinel-data:29092
+      MONITOR_ORIGINS: http://coffee-shop.sentinel-demo:3105,http://rca-service.sentinel-ml:8001
+    check: python -c 'import time,os,sys;sys.exit(time.time()-os.stat("/tmp/heartbeat").st_mtime>90)'
+  frontend:
+    ns: app
+    uid: 101
+    port: 8080
+    from: [traefik]
+    scalable: true
+    memory: 96
+    path: /healthz
+  traefik:
+    ns: app
+    image: traefik:v3.6.7
+    uid: 65532
+    port: 8443
+    secret: edge-tls
+    config: {name: routes, path: /routes}
+    memory: 128
+    args: ["--entrypoints.websecure.address=:8443", "--providers.file.filename=/routes/routes.yaml", "--global.checknewversion=false", "--global.sendanonymoususage=false", "--ping=true"]
+    path: /ping
+    probePort: 8080
+  anomaly-detection:
+    ns: ml
+    repo: detector
+    port: 8000
+    memory: 576
+    env:
+      KAFKA_BOOTSTRAP_SERVERS: kafka.sentinel-data:29092
+      PREDICTION_MODE: active
+    path: /health/ready
+    live: /health/live
+  rca-service:
+    ns: ml
+    port: 8001
+    from: [incident-service, endpoint-worker]
+    scalable: true
+    memory: 192
+    path: /health
+  coffee-shop:
+    ns: demo
+    port: 3105
+    from: [endpoint-worker]
+    env: {SHOP_HOST: coffee-shop.sentinel-demo}
+    memory: 192
+    path: /health
+    host: localhost
+  metrics-collector:
+    ns: monitoring
+    disk: /data
+    memory: 192
+    env:
+      PROMETHEUS_URL: http://prometheus:9090
+      KAFKA_BOOTSTRAP_SERVERS: kafka.sentinel-data:29092
+      TENANT_ID: 00000000-0000-4000-8000-000000000001
+      SOURCE_ID: grafana
+      PROMETHEUS_JOB: grafana
+      CPU_CORES: "0.5"
+      MEMORY_BYTES: "402653184"
+      HTTP_DURATION_METRIC: grafana_http_request_duration_seconds
+      HTTP_STATUS_LABEL: status_code
+    check: python -c 'import time,os,sys;sys.exit(time.time()-os.stat("/data/events.db").st_mtime>75)'
+  prometheus:
+    ns: monitoring
+    image: prom/prometheus:v3.5.1
+    uid: 65534
+    port: 9090
+    from: [grafana, prometheus, metrics-collector]
+    disk: /prometheus
+    memory: 384
+    args: [--config.file=/config/prometheus.yml, --storage.tsdb.path=/prometheus, --storage.tsdb.retention.size=1GB]
+    config: {name: scrape, path: /config}
+    path: /-/ready
+    live: /-/healthy
+  grafana:
+    ns: monitoring
+    image: grafana/grafana:12.3.1
+    uid: 472
+    port: 3000
+    from: [prometheus]
+    disk: /var/lib/grafana
+    memory: 384
+    secret: grafana
+    config: {name: provisioning, path: /etc/grafana/provisioning}
+    env:
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    path: /api/health
+  postgres-exporter:
+    ns: monitoring
+    image: prometheuscommunity/postgres-exporter:v0.18.1
+    uid: 65534
+    port: 9187
+    from: [prometheus]
+    secret: monitor
+    env:
+      DATA_SOURCE_URI: postgres.sentinel-data:5432/sentinelops?sslmode=disable
+      DATA_SOURCE_USER: metrics_reader
+      DATA_SOURCE_PASS_FILE: /run/secrets/monitor
+    memory: 96
+    path: /metrics
+  kafka-exporter:
+    ns: monitoring
+    image: danielqsj/kafka-exporter:v1.9.0
+    uid: 65534
+    port: 9308
+    from: [prometheus]
+    args: [--kafka.server=kafka.sentinel-data:29092]
+    memory: 96
+    path: /metrics

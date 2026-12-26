@@ -1,5 +1,9 @@
 # sentinalOps
 
+**Days 23–25 · Kubernetes** — [Run the Minikube lab, check live telemetry and test rollback](docs/kubernetes.md).
+
+**Day 22 · Docker** — [Build and run the full stack locally, verify images and prepare a GHCR release](docs/docker.md).
+
 **Phase 5 · Web console** — [Start the React dashboard and sign in for live data](frontend/README.md).
 An incident intelligence platform for infrastructure metrics. An operator should be able to answer three questions from one incident report.
 

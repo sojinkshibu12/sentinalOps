@@ -1,0 +1,40 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: routes, namespace: sentinel-app}
+data:
+  routes.yaml: |
+    tls:
+      stores:
+        default:
+          defaultCertificate:
+            certFile: /run/secrets/tls.crt
+            keyFile: /run/secrets/tls.key
+      options:
+        default: {minVersion: VersionTLS12}
+    http:
+      routers:
+        login:
+          rule: 'PathPrefix(`/realms/`) || PathPrefix(`/resources/`)'
+          service: login
+          entryPoints: [websecure]
+          tls: {}
+        api:
+          rule: 'PathPrefix(`/api/`)'
+          service: api
+          entryPoints: [websecure]
+          tls: {}
+        console:
+          rule: 'PathPrefix(`/`)'
+          service: console
+          entryPoints: [websecure]
+          tls: {}
+      services:
+        login:
+          loadBalancer:
+            servers: [{url: "http://keycloak:8080"}]
+        api:
+          loadBalancer:
+            servers: [{url: "http://incident-service:8080"}]
+        console:
+          loadBalancer:
+            servers: [{url: "http://frontend:8080"}]

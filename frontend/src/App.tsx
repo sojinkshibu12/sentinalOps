@@ -497,7 +497,7 @@ function App({ authFailed = false }: { authFailed?: boolean }) {
           {page === 0 && (
             <>
               <Stats data={data} />
-              {!demo &&
+              {import.meta.env.DEV && !demo &&
                 data.services.some(
                   (s) =>
                     s.resource === "fieldwork-coffee" &&
@@ -645,7 +645,7 @@ function App({ authFailed = false }: { authFailed?: boolean }) {
               </section>
               {resource && !adminOnly && (
                 <>
-                  {!demo &&
+                  {import.meta.env.DEV && !demo &&
                     resource === "fieldwork-coffee" &&
                     data.services.some(
                       (s) =>

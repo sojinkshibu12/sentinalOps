@@ -29,7 +29,10 @@ class SecurityConfiguration {
     record Realm(String issuer, UUID tenant) {}
 
     private AuthenticationManager manager(Realm realm, Identity identity) {
-        var decoder = NimbusJwtDecoder.withJwkSetUri(realm.issuer() + "/protocol/openid-connect/certs").build();
+        // Tokens carry the public issuer. Containers reach the same realm via Compose DNS.
+        String internal = System.getenv("KEYCLOAK_INTERNAL_URL");
+        String realmUrl = internal == null ? realm.issuer() : internal + java.net.URI.create(realm.issuer()).getPath();
+        var decoder = NimbusJwtDecoder.withJwkSetUri(realmUrl + "/protocol/openid-connect/certs").build();
         decoder.setJwtValidator(validator(realm, identity));
         var converter = new JwtAuthenticationConverter();
         converter.setJwtGrantedAuthoritiesConverter(this::roles);

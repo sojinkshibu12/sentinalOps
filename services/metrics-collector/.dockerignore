@@ -1,3 +1,5 @@
-*
+**
 !collector.py
+!endpoints.py
 !requirements.txt
+!requirements-endpoints.txt

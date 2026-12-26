@@ -18,8 +18,8 @@ def keycloak_url():
 
 
 class Login:
-    def __init__(self, realm):
-        self.origin = keycloak_url()
+    def __init__(self, realm, *, lab=False):
+        self.origin = "https://127.0.0.1:8443" if lab else keycloak_url()
         self.issuer = f"{self.origin}/realms/{realm}"
         self.endpoint = self.issuer + "/protocol/openid-connect"
         self.state = secrets.token_urlsafe(32)

@@ -282,12 +282,15 @@ def predict(row, metrics, trained):
     )
 
 
-async def collect(db, cache):
+async def collect(db, cache, *, standalone=False):
     rows = db.execute("""SELECT m.*,s.resource_id,b.last_seq FROM endpoint_monitors m
       JOIN sources s ON s.tenant_id=m.tenant_id AND s.id=m.source_id
       LEFT JOIN endpoint_models b ON b.tenant_id=m.tenant_id AND b.source_id=m.source_id AND b.version=m.version WHERE m.enabled""").fetchall()
     gate = asyncio.Semaphore(8)
-    stats = asyncio.create_task(asyncio.to_thread(resources))
+    # Containers monitor registered URLs only. Host process discovery belongs to the host launcher.
+    if standalone:
+        rows = [row for row in rows if row["kind"] != "resources"]
+    stats = None if standalone else asyncio.create_task(asyncio.to_thread(resources))
 
     async def measure(row):
         if row["kind"] == "resources":
@@ -297,7 +300,8 @@ async def collect(db, cache):
             return await probe(row)
 
     results = await asyncio.gather(*(measure(row) for row in rows))
-    await stats
+    if stats is not None:
+        await stats
     for row, (status, metrics) in zip(rows, results):
         try:
             trained = baseline(db, row, cache)
@@ -352,7 +356,14 @@ async def publish(db):
 
 async def run(parent):
     cache = {}
-    while os.getppid() == parent:
+    standalone = parent is None
+    password_file = os.getenv("INCIDENT_DB_PASSWORD_FILE")
+    password = (
+        Path(password_file).read_text().strip()
+        if password_file
+        else os.environ["INCIDENT_DB_PASSWORD"]
+    )
+    while standalone or os.getppid() == parent:
         start = time.monotonic()
         try:
             host, port = os.environ["INCIDENT_DB_ADDRESS"].rsplit(":", 1)
@@ -361,7 +372,7 @@ async def run(parent):
                 port=port,
                 dbname="sentinelops",
                 user="incident_app",
-                password=os.environ["INCIDENT_DB_PASSWORD"],
+                password=password,
                 connect_timeout=4,
                 options="-c search_path=incident",
                 row_factory=dict_row,
@@ -370,14 +381,16 @@ async def run(parent):
                 if db.execute(
                     "SELECT to_regclass('endpoint_monitors') IS NOT NULL AS ready, pg_try_advisory_lock(7453198) AS leader"
                 ).fetchone() == {"ready": True, "leader": True}:
-                    await collect(db, cache)
+                    await collect(db, cache, standalone=standalone)
                     async with asyncio.timeout(15):
                         await publish(db)
+                    if standalone:
+                        Path("/tmp/heartbeat").touch()
         except Exception:
             logger.exception("Monitor cycle failed, retrying")
-        while os.getppid() == parent and time.monotonic() - start < 30:
+        while (standalone or os.getppid() == parent) and time.monotonic() - start < 30:
             await asyncio.sleep(1)
 
 
 if __name__ == "__main__":
-    asyncio.run(run(int(sys.argv[1])))
+    asyncio.run(run(None if sys.argv[1] == "--standalone" else int(sys.argv[1])))

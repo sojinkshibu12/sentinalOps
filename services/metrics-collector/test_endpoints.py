@@ -157,3 +157,18 @@ async def test_public_site_pins_ip_and_preserves_tls_name(monkeypatch):
     assert await ep.destination("http://shop.example.org/") is None
     monkeypatch.setenv("MONITOR_PUBLIC_HTTPS", "false")
     assert await ep.destination("https://shop.example.org/") is None
+
+
+async def test_container_skips_host_process_discovery(monkeypatch):
+    class Database:
+        def execute(self, sql):
+            return self
+
+        def fetchall(self):
+            return [{"kind": "resources", "resource_id": "frontend"}]
+
+    def forbidden():
+        raise AssertionError("Standalone worker should not inspect the host")
+
+    monkeypatch.setattr(ep, "resources", forbidden)
+    await ep.collect(Database(), {}, standalone=True)

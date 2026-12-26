@@ -23,8 +23,8 @@ class StopRedirect(HTTPRedirectHandler):
         return None
 
 
-def authenticate(realm, user):
-    login = Login(realm)
+def authenticate(realm, user, *, lab=False):
+    login = Login(realm, lab=lab)
     # Match browser handling of Secure cookies on the fixed loopback origin.
     policy = http.cookiejar.DefaultCookiePolicy(secure_protocols=("http", "https"))
     browser = build_opener(HTTPCookieProcessor(http.cookiejar.CookieJar(policy)), StopRedirect())

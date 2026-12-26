@@ -1,0 +1,3 @@
+replicas: 2
+maxReplicas: 8
+pdb: true

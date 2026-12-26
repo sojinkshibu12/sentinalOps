@@ -14,6 +14,18 @@ x-health: &health
   retries: 5
   start_period: 30s
 
+x-app: &app
+  <<: *service
+  read_only: true
+  tmpfs: ["/tmp:rw,noexec,nosuid,size=64m,mode=1777"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  stop_grace_period: 40s
+
+x-monitors: &monitors
+  MONITOR_ORIGINS: ${MONITOR_ORIGINS-http://incident-service:8080,http://anomaly-detection:8000,http://rca-service:8001}
+  MONITOR_PUBLIC_HTTPS: ${MONITOR_PUBLIC_HTTPS:-false}
+
 services:
   keycloak:
     <<: *service
@@ -118,8 +130,9 @@ services:
         done
 
   rca-service:
-    <<: *service
-    profiles: ["ai"]
+    <<: *app
+    image: ${IMAGE_PREFIX:-ghcr.io/sojinkshibu12/sentinalops}/rca-service:${IMAGE_VERSION:-0.1.0}
+    profiles: ["ai", "stack"]
     build: ./services/rca-service
     ports: ["127.0.0.1:${RCA_PORT:-8001}:8001"]
     stop_grace_period: 15s
@@ -128,8 +141,9 @@ services:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)"]
 
   anomaly-detection:
-    <<: *service
-    profiles: ["ai"]
+    <<: *app
+    image: ${IMAGE_PREFIX:-ghcr.io/sojinkshibu12/sentinalops}/anomaly-detection:${IMAGE_VERSION:-0.1.0}
+    profiles: ["ai", "stack"]
     build:
       context: .
       dockerfile: services/anomaly-detection/Dockerfile
@@ -143,7 +157,7 @@ services:
       PREDICTION_MODE: ${PREDICTION_MODE:-active}
     volumes:
       - type: bind
-        source: ./ml/models/isolation/local
+        source: ${MODEL_DIR:-./ml/models/isolation/local}
         target: /app/ml/models/isolation/local
         read_only: true
         bind: {create_host_path: false}
@@ -152,7 +166,8 @@ services:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
 
   metrics-collector:
-    <<: *service
+    <<: *app
+    image: ${IMAGE_PREFIX:-ghcr.io/sojinkshibu12/sentinalops}/metrics-collector:${IMAGE_VERSION:-0.1.0}
     build: ./services/metrics-collector
     depends_on:
       prometheus: {condition: service_healthy}
@@ -173,6 +188,76 @@ services:
     healthcheck:
       <<: *health
       test: ["CMD", "python", "-c", "import os,time; assert time.time()-os.stat('/data/events.db').st_mtime < 75"]
+
+  incident-db-init:
+    profiles: [stack]
+    image: postgres:17-alpine
+    user: "70:70"
+    depends_on:
+      postgres: {condition: service_healthy}
+    secrets: [postgres, incident-db]
+    read_only: true
+    cap_drop: [ALL]
+    entrypoint: ["/bin/sh", "/init-role.sh"]
+    volumes:
+      - ./infrastructure/docker/postgres/incident-role.sh:/init-role.sh:ro
+
+  incident-service:
+    <<: *app
+    profiles: [stack]
+    image: ${IMAGE_PREFIX:-ghcr.io/sojinkshibu12/sentinalops}/incident-service:${IMAGE_VERSION:-0.1.0}
+    build: ./services/incident-service
+    cpus: 2
+    mem_limit: 896m
+    ports: ["127.0.0.1:${INCIDENT_PORT:-8080}:8080"]
+    secrets:
+      - source: incident-db
+        target: spring.datasource.password
+    environment:
+      <<: *monitors
+      SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+      SPRING_FLYWAY_LOCATIONS: classpath:db/migration,classpath:db/compose
+      INCIDENT_DB_URL: jdbc:postgresql://postgres:5432/sentinelops?currentSchema=incident
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      KEYCLOAK_URL: http://127.0.0.1:${KEYCLOAK_PORT:-8180}
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      RCA_URL: http://rca-service:8001
+    depends_on:
+      incident-db-init: {condition: service_completed_successfully}
+      kafka-init: {condition: service_completed_successfully}
+      keycloak: {condition: service_healthy}
+      rca-service: {condition: service_healthy}
+
+  endpoint-worker:
+    <<: *app
+    profiles: [stack]
+    image: ${IMAGE_PREFIX:-ghcr.io/sojinkshibu12/sentinalops}/endpoint-worker:${IMAGE_VERSION:-0.1.0}
+    build:
+      context: ./services/metrics-collector
+      target: endpoint-worker
+    cpus: 1
+    mem_limit: 640m
+    secrets: [incident-db]
+    environment:
+      <<: *monitors
+      INCIDENT_DB_PASSWORD_FILE: /run/secrets/incident-db
+      INCIDENT_DB_ADDRESS: postgres:5432
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    depends_on:
+      incident-service: {condition: service_healthy}
+
+  frontend:
+    <<: *app
+    profiles: [stack]
+    image: ${IMAGE_PREFIX:-ghcr.io/sojinkshibu12/sentinalops}/frontend:${IMAGE_VERSION:-0.1.0}
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_KEYCLOAK_URL: http://127.0.0.1:${KEYCLOAK_PORT:-8180}
+    ports: ["127.0.0.1:${FRONTEND_PORT:-5173}:8080"]
+    depends_on:
+      incident-service: {condition: service_healthy}
 
   postgres-exporter:
     <<: *service
@@ -242,6 +327,8 @@ volumes:
   grafana-data:
 
 secrets:
+  incident-db:
+    file: ./.secrets/incident-container
   postgres:
     file: ./.secrets/postgres
   monitor:
